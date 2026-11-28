@@ -3,8 +3,7 @@
 原始词库由 **天妅** 整理与分享；[词库来源](docs/词库来源.md) 和 [数量说明](docs/词库数量说明.md) 保留在源码和网页内。
 
 **本地使用：** 下载 `ime-dictionary-exporter-offline-1.7.4.zip`，完整解压，用浏览器打开 **`打开词库.html`**。无需安装、启动服务或联网。
-
-**更新 GitHub：** 下载 `ime-dictionary-exporter-online-1.7.4.zip`，把解压后的文件和目录覆盖到原仓库根目录。包内包含完整源码、GitHub Actions 配置以及已构建的 `dist/`，保留原仓库的 `.git/`。使用 GitHub Desktop 提交、推送即可。[图形界面更新步骤](docs/GitHubDesktop更新.md)
+**在线使用：** 点击GitHub pages链接 https://mercury-sea.github.io/ime-dictionary-exporter/ 即可在线访问
 
 ## 这一版的调整
 

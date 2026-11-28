@@ -32,5 +32,5 @@ function LookupBody({profile,code,setCode,locked,save}:LookupProps){
  <p className="lookup-foot">{rows.length>99?'同码超过 99 项，请双击标签分别调整优先级。':rows.length>1?'用箭头调整顺序，同组会从 1 重新编号。':'数字越小，优先级越高。'}</p></>}
  <small className="lookup-scope">仅查询当前词库；输入法中的实际排名可能不同。</small></div>;
 }
-export function CodeLookup(p:LookupProps&{fold:()=>void}){return <aside className="work-rail lookup-rail" aria-label="同码查询"><div className="rail-title"><h2><Search size={16}/>同码查询</h2><button className="rail-icon" type="button" aria-label="收起同码查询" title="收起同码查询" onClick={p.fold}><PanelRightClose size={15}/></button></div><LookupBody {...p}/></aside>;}
+export function CodeLookup(p:LookupProps&{fold:()=>void}){return <aside className="work-rail lookup-rail" aria-label="同码查询"><div className="rail-title"><h2><Search size={16}/>同码查询</h2><button className="rail-icon" type="button" aria-label="收起右侧查询栏" title="收起右侧查询栏" onClick={p.fold}><PanelRightClose size={15}/></button></div><LookupBody {...p}/></aside>;}
 export function CompactLookup(p:LookupProps&{close:()=>void}){return <Dialog open onOpenChange={v=>{if(!v)p.close();}}><DialogContent className="flow-dialog lookup-dialog"><DialogHeader><DialogTitle>同码查询</DialogTitle><DialogDescription>当前词库：{p.profile.name}</DialogDescription></DialogHeader><LookupBody {...p}/></DialogContent></Dialog>;}

@@ -1,6 +1,6 @@
 {
   "name": "ime-dictionary-exporter",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "private": true,
   "description": "Multi-platform IME Custom Dictionary Exporter",
   "type": "module",
@@ -12,7 +12,9 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
-    "release": "npm run typecheck && npm test && npm run build && node scripts/package.mjs"
+    "release": "npm run typecheck && npm test && npm run build && node scripts/package.mjs",
+    "test:restore": "node scripts/test-builtins.mjs",
+    "test:export-policy": "node scripts/test-export-policy.mjs"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",

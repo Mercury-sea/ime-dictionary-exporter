@@ -21,7 +21,9 @@ async function collect(dir){
 }
 for(const dir of ['.github/workflows','src','scripts','tests','docs','vendor'])await collect(dir);
 const pages=Object.create(null);for(const file of ['index.html','.nojekyll','LICENSE','THIRD_PARTY_NOTICES.txt'])pages[file]=await read(join('dist',file));
-const archives=[['offline',{'打开词库.html':pages['index.html']}],['source',source],['pages',pages]];
+const offline={'打开词库.html':pages['index.html'],'使用前先看.txt':await read('docs/离线使用.txt'),'使用指北.md':await read('docs/使用说明.md'),'LICENSE':pages['LICENSE'],'THIRD_PARTY_NOTICES.txt':pages['THIRD_PARTY_NOTICES.txt']};
+const online={...source};for(const [name,bytes] of Object.entries(pages))online['dist/'+name]=bytes;
+const archives=[['offline',offline],['online',online]];
 const sums=[];
 for(const [name,files] of archives){
  const filename='ime-dictionary-exporter-'+name+'-'+version+'.zip';

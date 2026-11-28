@@ -4,6 +4,8 @@ import ms from './ms-header.json';
 import {pausedWords} from './word-status';
 import { withEntries } from './relations';
 import {gboardArchive,type GboardOptions} from './gboard';
+import {category} from './grid-edit';
+import {exportRestriction} from './export-policy';
 export type Excluded={entry:Entry;reason:string};
 export type ExportPlan={entries:Entry[];excluded:Excluded[];notes:string[]};
 export const guides:Record<Format,string>={
@@ -18,6 +20,8 @@ export const guides:Record<Format,string>={
 export function planExport(profile:Profile,format:Format):ExportPlan {
  const entries:Entry[]=[],excluded:Excluded[]=[],notes:string[]=[]; const used=new Map<string,number>(); const phrases=new Set<string>();
  const paused=pausedWords(profile),source=ordered(profile.entries.filter(e=>e.enabled&&!paused.has(e.phrase)));
+ const restriction=exportRestriction(category(profile),format);
+ if(restriction)return {entries:[],excluded:source.map(entry=>({entry,reason:restriction})),notes:[restriction]};
  for(const e of source){
   let reason='';
   if(format==='iflytek') {
@@ -65,6 +69,7 @@ export function nativeFiles(entries:Entry[],format:Format,gboardOptions:GboardOp
  return {'user_dict.txt':strToU8(`###注释部分，请勿修改###\n#此文本文件为讯飞输入法用户词库导出所生成\n#版本信息:30001004\n#词库容量:16384\n#词条个数:${entries.length}\n#文本编码方式:UTF-8\n###以下为正文内容###\n`+entries.map(e=>e.phrase+' 0').join('\n')+'\n')};
 }
 export function exportPackage(profile:Profile,format:Format,gboardOptions:GboardOptions={}) {
+ const restriction=exportRestriction(category(profile),format);if(restriction)throw new Error(restriction);
  const plan=planExport(profile,format);if(!plan.entries.length)throw new Error('没有符合此格式要求的启用词条，请检查导出说明。');
  const files=nativeFiles(plan.entries,format,gboardOptions);
  if(format==='gboard')return files['PersonalDictionary.zip'];

@@ -6,7 +6,7 @@ function stepsFor(hasWords:boolean,hasRows:boolean):Step[]{
  return [
   {target:'.flow-current',title:'浏览词库',body:'先看词表。在左侧目录选另一本；看不到目录时，点「切换词库」。有自己的文件也可以点「导入词库」。'},
   {target:'.flow-filters',title:'查找词条',body:'在词表上方输入词语或输入码即可筛选。要单独查一个码，打开「同码查询」：结果只按当前词库的优先级排列。'},
-  hasRows?{target:'.gi-table tbody tr',title:'修改词条',body:'双击词语可以改名，双击输入码标签可以改编码和优先级。用触屏时，点行末的「编辑」。'}:
+  hasRows?{target:'.gi-table tbody tr',title:'修改词条',body:'点关联标记可查看并跳转到同组词。双击词语可改名；双击输入码，在弹出的小框里改编码或优先级。'}:
    hasWords?{target:'.gi-empty',title:'返回词表',body:'当前没有符合条件的词条。点「清除筛选」可以回到完整词表，再选择要编辑的词。'}:
     {target:'.gi-empty',title:'添加第一个词条',body:'点「添加第一个词条」，填好词语和输入码。保存后，它就会出现在这张表里。'},
   {target:'.table-width-trigger',title:'调整词表宽度',body:'用「调整宽度」拉宽或收窄整张表。只想给输入码多留一点空间，可以直接拖动表头分隔线。'},

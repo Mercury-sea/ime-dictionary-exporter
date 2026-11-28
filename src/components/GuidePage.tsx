@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {formats,type Format} from '@/lib/lexicon';
 import {inputSchemes,type InputScheme} from '@/lib/input-schemes';
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from './ui/dialog';
+import {Button} from './ui/button';
 const advice={
  pinyin:{title:'全拼：留一条全码，再给常用词配短码',samples:[['全拼','kaixin'],['首字母','kx'],['自设混合码','kxin']],text:'例如「开心」：把 kaixin 和 kx 分别登记为两条输入码。如果 kx 也用于「开学」「可惜」，可以改用 kxin（k＋xin）。这些短码需要主动添加。'},
  double:{title:'双拼：按自己的键位方案设码',samples:[['小鹤 · 开心','kdxb'],['小鹤 · 你好','nihc']],text:'小鹤的「开心」是 kd＋xb，换方案时请按对应键位核对。常用词可以另加好记的快捷码。'},
@@ -16,15 +18,17 @@ const targets:Record<Format,[string,string]>={
  mobile:['手机搜狗：常用语文件不指定候选位','本工具按优先级排列 CSV 的行，文件没有候选位置字段。要稳定区分常用语，可以分配不同的快捷码。'],
  iflytek:['手机讯飞：用户词文件只带词语','同一词语只导出一次，文件不保存输入码或优先级。其它目标所需的快捷码仍可保留在词库里。']
 };
-export function GuidePage({create,initial,target,busy,back,save,hidden=false}:{hidden?:boolean;create:boolean;initial:InputScheme;target:Format;busy:boolean;back:()=>void;save:(name:string,s:InputScheme,f:Format)=>Promise<void>}){
- const [s,setS]=useState(initial),[f,setF]=useState(target),[name,setName]=useState(''),[error,setError]=useState('');const first=useRef<HTMLInputElement>(null),title=useRef<HTMLHeadingElement>(null);useEffect(()=>{if(create)first.current?.focus();else title.current?.focus();},[create]);
+export function GuidePage({create,initial,target,busy,back,save,hidden=false}:{hidden?:boolean;create:boolean;initial:InputScheme;target:Format;busy:boolean;back:()=>void;save:(name:string,s:InputScheme)=>Promise<void>}){
+ const [s,setS]=useState(initial),[f,setF]=useState(target),[name,setName]=useState(''),[error,setError]=useState('');const first=useRef<HTMLInputElement>(null),title=useRef<HTMLHeadingElement>(null),trigger=useRef(document.activeElement instanceof HTMLElement?document.activeElement:null);useEffect(()=>{if(!create)title.current?.focus();},[create]);
  const a=advice[s];
- const targetField=<label>默认导出到<select value={f} disabled={busy} onChange={e=>setF(e.target.value as Format)}>{Object.entries(formats).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>;
+ const targetField=<label>查看输入法技巧<select value={f} disabled={busy} onChange={e=>setF(e.target.value as Format)}>{Object.entries(formats).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>;
  const tips=<div className="flow-template-tips" aria-live="polite"><section><h2>{a.title}</h2><div className="gi-examples">{a.samples.map(([label,code])=><span key={code}>{label} <code>{code}</code></span>)}</div><p>{a.text}</p></section></div>;
- return <main className="gi-guide flow-guide" hidden={hidden}><div className="gi-guide-title"><h1 tabIndex={-1} ref={title}>{create?'新建词库':'输入码与优先级技巧'}</h1><button className="gi-quiet" disabled={busy} onClick={back}>返回词表</button></div><form onSubmit={e=>{e.preventDefault();if(create&&!busy){if(!name.trim()){setError('请填写词库名称。');return;}void save(name.trim(),s,f).catch(e=>setError(e.message));}}} onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}>
- {create&&<div className="gi-guide-fields"><label>词库名称<input ref={first} required disabled={busy} value={name} maxLength={40} placeholder="如：我的常用短语" onChange={e=>setName(e.target.value)}/></label></div>}
- <fieldset disabled={busy}><legend>输入码模板</legend><div className="gi-choices">{Object.entries(inputSchemes).map(([k,v])=><label key={k}><input type="radio" name="scheme" value={k} checked={k===s} onChange={()=>setS(k as InputScheme)}/>{v.label}</label>)}</div><p className="flow-template-summary">{inputSchemes[s].summary}。</p></fieldset>
+ const form=<form className={create?'library-create-form':undefined} onSubmit={e=>{e.preventDefault();if(create&&!busy){if(!name.trim()){setError('请填写词库名称。');return;}void save(name.trim(),s).catch(e=>setError(e.message));}}} onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}>
+ {create&&<div className="gi-guide-fields"><label>词库名称<input ref={first} required disabled={busy} value={name} maxLength={40} placeholder="如：我的常用短语" onChange={e=>{setName(e.target.value);setError('');}}/></label></div>}
+ <fieldset disabled={busy}><legend>编码类别</legend><div className="gi-choices">{Object.entries(inputSchemes).map(([k,v])=><label key={k}><input type="radio" name="scheme" value={k} checked={k===s} onChange={()=>setS(k as InputScheme)}/>{v.label}</label>)}</div><p className="flow-template-summary">{inputSchemes[s].summary}。</p></fieldset>
  {create?<details className="flow-guide-details"><summary>查看{inputSchemes[s].label}编码技巧</summary>{tips}</details>:tips}
- {create?<details className="flow-guide-details"><summary>设置默认导出格式（可选）</summary><div className="gi-guide-fields">{targetField}</div><p>导出时仍可更换目标输入法。</p><h2>{targets[f][0]}</h2><p>{targets[f][1]}</p></details>:<section><div className="gi-guide-fields">{targetField}</div><h2>{targets[f][0]}</h2><p>{targets[f][1]}</p><p className="gi-dim">导出采用词库里已有的编码，不会自动转换成另一种编码方案。</p></section>}
- {error&&<p role="alert" className="gi-error">{error}</p>}{create&&<div className="gi-guide-foot"><small>创建后即可添加第一个词条。</small><button type="submit" className="gi-primary" disabled={busy}>创建词库</button></div>}</form></main>;
+ {!create&&<section><div className="gi-guide-fields">{targetField}</div><h2>{targets[f][0]}</h2><p>{targets[f][1]}</p><p className="gi-dim">导出采用词库里已有的编码，不会自动转换成另一种编码方案。</p></section>}
+ {error&&<p role="alert" className="gi-error">{error}</p>}{create&&<DialogFooter className="library-create-footer"><Button type="button" variant="outline" disabled={busy} onClick={back}>取消</Button><Button type="submit" disabled={busy}>{busy?'正在创建…':'创建词库'}</Button></DialogFooter>}</form>;
+ if(create)return <Dialog open onOpenChange={open=>{if(!open&&!busy)back();}}><DialogContent className="flow-dialog flow-create" onOpenAutoFocus={e=>{e.preventDefault();first.current?.focus();}} onCloseAutoFocus={e=>{e.preventDefault();if(trigger.current?.isConnected)trigger.current.focus({preventScroll:true});}}><DialogHeader><DialogTitle>新建词库</DialogTitle><DialogDescription>填写名称，选择这本词库使用的编码类别。</DialogDescription></DialogHeader>{form}</DialogContent></Dialog>;
+ return <main className="gi-guide flow-guide" hidden={hidden}><div className="gi-guide-title"><h1 tabIndex={-1} ref={title}>输入码与优先级技巧</h1><button className="gi-quiet" disabled={busy} onClick={back}>返回词表</button></div>{form}</main>;
 }

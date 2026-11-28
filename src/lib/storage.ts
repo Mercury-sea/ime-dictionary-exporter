@@ -1,13 +1,14 @@
+import {isRelationDemo,relationExample} from './relation-example';
 import { documentSchema, initialDocument, type Lexicon } from './lexicon';
 export type Snapshot={version:1;document:Lexicon;revision:number;updatedAt:string};
-// Legacy storage identifiers stay stable across project renames to preserve saved dictionaries.
+// Keep the released app's storage identifiers so 1.7.3 data remains accessible.
 const DB_NAME='sis-lexicon-offline-v1';const STORE='workspace';const KEY='current';
 export function databaseName(location:Pick<Location,'protocol'|'href'>|undefined=globalThis.location){
  // Keep existing downloaded-file data; isolate hosted projects under the same Pages origin.
- if(!location||location.protocol==='file:')return DB_NAME;
- return 'sis-lexicon-web-v1:'+new URL('.',location.href).pathname;
+ const base=!location||location.protocol==='file:'?DB_NAME:'sis-lexicon-web-v1:'+new URL('.',location.href).pathname;
+ return isRelationDemo(location)?base+':relation-example':base;
 }
-function seed():Snapshot{return {version:1,document:initialDocument(),revision:0,updatedAt:new Date().toISOString()};}
+function seed():Snapshot{return {version:1,document:isRelationDemo()?documentSchema.parse({profiles:[relationExample(),...initialDocument().profiles]}):initialDocument(),revision:0,updatedAt:new Date().toISOString()};}
 type ClearedRecord={version:1;cleared:true;revision:number};
 function isCleared(value:unknown):value is ClearedRecord{const v=value as ClearedRecord;return !!v&&v.version===1&&v.cleared===true&&Number.isSafeInteger(v.revision)&&v.revision>=0;}
 export class DataClearedError extends Error{constructor(){super('词库数据已清除。');this.name='DataClearedError';}}

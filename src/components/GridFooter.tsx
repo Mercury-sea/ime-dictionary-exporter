@@ -12,7 +12,7 @@ function links(page:number,count:number){
 export function GridFooter(p:Props){
  return <footer className="gi-under"><div className="rg-footer-left"><span>{p.match===p.total?'共 '+p.total.toLocaleString()+' 个词条':'筛出 '+p.match.toLocaleString()+' / '+p.total.toLocaleString()+' 个词条'}</span>
  <select aria-label="每页词条数" value={p.size} disabled={p.locked} onChange={e=>p.onSize(Number(e.target.value))}>{pageSizes.map(n=><option value={n} key={n}>每页 {n} 条</option>)}</select></div>
- <div className="table-footer-middle">{p.editing?<small className="rg-keys"><span className="gi-mouse">Enter 保存 · Esc 取消</span><span className="gi-touch">点 ✓ 保存 · 点 × 取消</span></small>:<TableWidth layout={p.layout} disabled={p.locked}/>}</div>
+ <div className="table-footer-middle">{p.editing?<small className="rg-keys"><span className="gi-mouse">Enter 保存 · Esc 取消</span><span className="gi-touch">点保存或取消</span></small>:<TableWidth layout={p.layout} disabled={p.locked}/>}</div>
  <nav aria-label="词表分页" className="gi-pager"><button aria-label="上一页" disabled={p.locked||p.page<=0} onClick={()=>p.onPage(p.page-1)}><ChevronLeft size={16}/></button>
  {links(p.page,p.pages).map(n=>typeof n==='number'?<button key={n} className="rg-number" aria-label={'第 '+(n+1)+' 页'} aria-current={n===p.page?'page':undefined} disabled={p.locked} onClick={()=>p.onPage(n)}>{n+1}</button>:<span className="rg-gap" aria-hidden="true" key={n}>…</span>)}
  <button aria-label="下一页" disabled={p.locked||p.page+1>=p.pages} onClick={()=>p.onPage(p.page+1)}><ChevronRight size={16}/></button><span className="rg-page-count">{p.page+1} / {p.pages}</span></nav>{p.failed&&<small>本次选择未能记住。</small>}</footer>;

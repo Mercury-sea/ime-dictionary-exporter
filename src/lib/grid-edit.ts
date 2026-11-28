@@ -3,7 +3,7 @@ import {withEntries} from './relations';
 import {normalizeCode,codeError,type InputScheme} from './input-schemes';
 export type Kind='word'|'code'|'new'|'add';
 export type Draft={kind:Kind;revision:number;profileId:string;original:string;id:string;phrase:string;code:string;priority:string;enabled:boolean};
-export function category(p:Pick<Profile,'id'|'inputScheme'>):InputScheme{return p.inputScheme??(p.id==='full'||p.id==='mobile-full'?'pinyin':p.id==='flypy'||p.id==='mobile-flypy'?'double':'custom');}
+export function category(p:Pick<Profile,'id'|'inputScheme'>):InputScheme{return p.inputScheme??(['full','mobile-full','windows','iflytek'].includes(p.id)?'pinyin':p.id==='flypy'||p.id==='mobile-flypy'?'double':'custom');}
 export function draftFor(p:Profile,rev:number,kind:Kind,w='',entry?:Entry):Draft{
  const group=p.entries.filter(e=>e.phrase===w);return {kind,revision:rev,profileId:p.id,original:w,id:entry?.id??crypto.randomUUID(),phrase:w,code:entry?.code??'',priority:String(entry?.priority??1),enabled:entry?.enabled??(!group.length||group.some(e=>e.enabled))};
 }

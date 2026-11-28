@@ -28,20 +28,21 @@ export function relationIndex(relations:Relation[]=[]){
 export type RelationSummary = { kind: Relation['kind']; label: string; targets: string[] };
 
 // 只收集当前词语直接参与的关系；合并同类展示时不推断其他词语之间的关系。
-export function summarizeRelations(phrase: string, relations: Relation[]): RelationSummary[] {
- const summaries = new Map<string, RelationSummary>();
+export function relatedMarks(phrase: string, relations: Relation[]): RelationSummary[] {
+ const groups = new Map<string, {kind: Relation['kind']; label: string; targets: Set<string>}>();
  for (const relation of relations) {
   if (!relation.phrases.includes(phrase)) continue;
   const label = relationLabel(relation), key = JSON.stringify([relation.kind, label]);
-  const summary = summaries.get(key) || { kind: relation.kind, label, targets: [] };
-  if (relation.kind !== 'custom') {
-   for (const target of relation.phrases) {
-    if (target !== phrase && !summary.targets.includes(target)) summary.targets.push(target);
-   }
-  }
-  summaries.set(key, summary);
+  const group = groups.get(key) || {kind: relation.kind, label, targets: new Set<string>()};
+  for (const other of relation.phrases) if (other !== phrase) group.targets.add(other);
+  groups.set(key, group);
  }
- return [...summaries.values()];
+ return [...groups.values()].map(g => ({...g, targets: [...g.targets]}));
+}
+
+// The old compact summary treats a custom label as a badge, not a synonym count.
+export function summarizeRelations(phrase: string, relations: Relation[]): RelationSummary[] {
+ return relatedMarks(phrase,relations).map(g => g.kind === 'custom' ? {...g, targets: []} : g);
 }
 
 // 撤销只补回标记：保留清除后新增的标记，也不恢复已删除的词条。

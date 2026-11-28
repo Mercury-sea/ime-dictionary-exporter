@@ -3,7 +3,8 @@ import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '.
 import {inputSchemes,type InputScheme} from '@/lib/input-schemes';
 import {category} from '@/lib/grid-edit';
 import type {Profile} from '@/lib/lexicon';
-export const builtIns=new Set(['full','flypy','apple','windows','iflytek','mobile-full','mobile-flypy']);
+import {builtIns} from '@/lib/builtin-restore';
+export {builtIns};
 export function Shelf({profiles,active,filter,setFilter,choose,close}:{profiles:Profile[];active:string;filter:'all'|InputScheme;setFilter:(v:'all'|InputScheme)=>void;choose:(p:Profile)=>void;close:()=>void}){
  const shown=profiles.filter(p=>filter==='all'||category(p)===filter);
  return <Dialog open onOpenChange={v=>{if(!v)close();}}><DialogContent className="flow-dialog flow-shelf"><DialogHeader><DialogTitle>切换词库</DialogTitle><DialogDescription>选一本，直接看里面的词条。</DialogDescription></DialogHeader>

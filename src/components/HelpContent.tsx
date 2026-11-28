@@ -16,6 +16,10 @@ function HelpDocument({text}:{text:string}){
  return <div className="help-document">{blocks}</div>;
 }
 function licenses():{project:string;thirdParty:string}{try{return JSON.parse(document.getElementById('license-data')?.textContent||'{}');}catch{return {project:'',thirdParty:''};}}
-export function AboutLexicon(){const legal=licenses();return <details className="pw-about"><summary>关于词库编辑器</summary>
- <details><summary>词库来源</summary><HelpDocument text={source}/></details><details><summary>词库数量说明</summary><HelpDocument text={counts}/></details>
- <details className="license-details"><summary>程序许可（MIT）</summary><pre>{legal.project}</pre></details><details className="license-details"><summary>第三方组件许可</summary><pre>{legal.thirdParty}</pre></details></details>;}
+export function AboutLexicon({embedded=false}:{embedded?:boolean}){
+ const legal=licenses();
+ const body=<><details open={embedded}><summary>词库来源</summary><HelpDocument text={source}/></details><details><summary>词库数量说明</summary><HelpDocument text={counts}/></details>
+ <details className="license-details"><summary>程序许可（MIT）</summary><pre>{legal.project}</pre></details><details className="license-details"><summary>第三方组件许可</summary><pre>{legal.thirdParty}</pre></details></>;
+ if(embedded)return <div className="pw-about pw-about-embedded">{body}</div>;
+ return <details className="pw-about"><summary>关于词库编辑器</summary>{body}</details>;
+}

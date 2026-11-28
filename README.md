@@ -17,7 +17,7 @@
 本项目仅提供以下两种使用方式，功能完全一致，按习惯任选其一即可：
 
 ### 方式一：在线使用（GitHub Pages）
-直接点击仓库主页提供的 GitHub Pages 网址即可在浏览器中打开使用，支持 Windows、macOS 与移动设备。
+直接点击仓库主页提供的 GitHub Pages 网址：https://mercury-sea.github.io/ime-dictionary-exporter/ 即可在浏览器中打开使用，支持 Windows、macOS 与移动设备。
 
 ### 方式二：下载本地离线版（HTML）
 1. 进入本仓库的 **Releases（发行版）** 页面。

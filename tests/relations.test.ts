@@ -17,7 +17,7 @@ const relations:Relation[]=[{id:'variant',kind:'variant',phrases:['妙','玅']},
 const marked={...p,relations};
 assert.deepEqual(parseBackup({version:1,...base}),base);
 assert.deepEqual(parseBackup(backupDocument({profiles:[marked]})),{profiles:[marked]});
-assert.throws(()=>parseBackup({version:6,profiles:[p]}),/更新/);
+assert.throws(()=>parseBackup({version:7,profiles:[p]}),/更新/);
 assert.deepEqual(relationIndex(relations).get('玅')?.map(r=>r.id),['variant']); // no inferred transitive relation to 好
 assert.equal(relationIndex(relations).get('妙')?.length,2);
 assert.throws(()=>documentSchema.parse({profiles:[{...p,relations:[{...relations[0],phrases:['妙','不存在']}]}]}));

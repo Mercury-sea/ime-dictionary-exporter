@@ -6,8 +6,10 @@ import { withEntries } from './relations';
 import {gboardArchive,type GboardOptions} from './gboard';
 import {category} from './grid-edit';
 import {exportRestriction} from './export-policy';
+import {buildShieldListText,wordShields} from './shields';
 export type Excluded={entry:Entry;reason:string};
-export type ExportPlan={entries:Entry[];excluded:Excluded[];notes:string[]};
+export type ShieldPromotion={phrase:string;code:string;fromPriority:number;toPriority:number;shieldCount:number};
+export type ExportPlan={entries:Entry[];excluded:Excluded[];notes:string[];promotions:ShieldPromotion[];shieldListText:string};
 export const guides:Record<Format,string>={
  sogou:'电脑搜狗：属性设置 → 高级 → 自定义短语设置 → 直接编辑配置文件。将导出的 TXT 内容复制进去，保存后退出设置。',
  qq:'电脑 QQ 拼音：属性设置 → 词库 → 自定义短语 → 设置 → 导入，选择 INI 文件，再点应用。',
@@ -18,10 +20,17 @@ export const guides:Record<Format,string>={
  gboard:'Android Gboard：设置 → 字典（或词典）→ 个人字典 → 选择语言 → 右上角 ⋮ → 导入。选择本工具下载的 PersonalDictionary.zip，无需解压。菜单名称可能随版本变化。此入口不适用于 iOS。'
 };
 export function planExport(profile:Profile,format:Format):ExportPlan {
- const entries:Entry[]=[],excluded:Excluded[]=[],notes:string[]=[]; const used=new Map<string,number>(); const phrases=new Set<string>();
- const paused=pausedWords(profile),source=ordered(profile.entries.filter(e=>e.enabled&&!paused.has(e.phrase)));
+ const entries:Entry[]=[],excluded:Excluded[]=[],notes:string[]=[],promotions:ShieldPromotion[]=[]; const used=new Map<string,number>(); const phrases=new Set<string>();
+ const paused=pausedWords(profile),enabledEntries=profile.entries.filter(e=>e.enabled&&!paused.has(e.phrase));
+ const hasAnyShield=!!profile.shields&&Object.keys(profile.shields).length>0;
+ const source=hasAnyShield?[...enabledEntries].sort((a,b)=>{
+  const sa=wordShields(profile,a.phrase).length>0?0:1;
+  const sb=wordShields(profile,b.phrase).length>0?0:1;
+  if(sa!==sb)return sa-sb;
+  return a.priority-b.priority;
+ }):ordered(enabledEntries);
  const restriction=exportRestriction(category(profile),format);
- if(restriction)return {entries:[],excluded:source.map(entry=>({entry,reason:restriction})),notes:[restriction]};
+ if(restriction)return {entries:[],excluded:source.map(entry=>({entry,reason:restriction})),notes:[restriction],promotions:[],shieldListText:''};
  for(const e of source){
   let reason='';
   if(format==='iflytek') {
@@ -35,10 +44,15 @@ export function planExport(profile:Profile,format:Format):ExportPlan {
   else if(format==='mobile'&&/[\u3400-\u4dbf]|[\u{20000}-\u{323af}]/u.test(e.phrase))reason='原词库注明的生僻字批量导入限制，建议手动添加';
   if(reason){excluded.push({entry:e,reason});continue;}
   if(format==='apple'&&used.has(e.code)){excluded.push({entry:e,reason:'同码只保留优先级最高的一条'});continue;}
+  const shieldCount=wordShields(profile,e.phrase).length;
   let priority=e.priority;
   if(['sogou','qq','microsoft'].includes(format)) {
-   priority=Math.max(priority,(used.get(e.code)||0)+1);
+   const targetPriority=shieldCount>0?1:priority;
+   priority=Math.max(targetPriority,(used.get(e.code)||0)+1);
    if(priority>9){excluded.push({entry:e,reason:'同码候选位置超出 1–9，请调整优先级'});continue;}
+  }
+  if(shieldCount>0&&e.code){
+   promotions.push({phrase:e.phrase,code:e.code,fromPriority:e.priority,toPriority:format==='gboard'?1:priority,shieldCount});
   }
   used.set(e.code,priority);phrases.add(e.phrase);entries.push({...e,priority});
  }
@@ -48,7 +62,8 @@ export function planExport(profile:Profile,format:Format):ExportPlan {
  if(['sogou','qq','microsoft'].includes(format))notes.push('候选位置为 1–9；同码位置冲突时，后一条顺延。超过第 9 位的词条会列入未导出清单。');
  if(format==='gboard')notes.push('输入码作为快捷码，词条作为候选文字；空输入码作为普通个人词条。','Gboard 不保存候选优先级、启禁状态及关联标记；这里的排序无法保证在 Gboard 中保持一致。','下载的是可直接导入的 PersonalDictionary.zip；完整编辑数据请另在「设置 → 备份与恢复」下载 JSON。');
  if(profile.inputScheme==='double'||profile.inputScheme==='wubi')notes.push('使用当前已填写的编码，不自动转换全拼、双拼或五笔；导入后仍需使用匹配的键盘／快捷码。');
- return {entries,excluded,notes};
+ const shieldListText=buildShieldListText(profile,entries);
+ return {entries,excluded,notes,promotions,shieldListText};
 }
 const xml=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
 const csv=(s:string)=>'"'+s.replaceAll('"','""')+'"';
@@ -75,6 +90,7 @@ export function exportPackage(profile:Profile,format:Format,gboardOptions:Gboard
  if(format==='gboard')return files['PersonalDictionary.zip'];
  files['导入说明.txt']=strToU8(`她的词库 · ${profile.name}\n目标：${formats[format]}\n生成时间：${new Date().toISOString()}\n已导出 ${plan.entries.length} 条，未导出 ${plan.excluded.length} 条。\n\n${guides[format]}\n\n${plan.notes.join('\n')}\n\n建议先备份输入法中的原词库，再用少量词条试导入。不同版本的菜单和限制可能不同。\n本包不包含输入法软件，也不会自动安装。\n`);
  files['词库备份.json']=strToU8(JSON.stringify(backupDocument({profiles:[withEntries(profile,profile.entries)]}),null,2));
+ if(plan.shieldListText)files['屏蔽清单.txt']=strToU8(plan.shieldListText);
  if(plan.excluded.length)files['未导出词条.csv']=strToU8('\ufeff输入码,词条,原因\r\n'+plan.excluded.map(x=>[x.entry.code,x.entry.phrase,x.reason].map(csv).join(',')).join('\r\n'));
  return zipSync(files,{level:6});
 }

@@ -1,4 +1,5 @@
 import {carryWordStatus} from './word-status';
+import {carryWordShields} from './shields';
 import { relationKey, relationLabel, type Entry, type Profile, type Relation } from './lexicon';
 
 // 标记按词语关联；删除一个输入码时，其他输入码仍保留同一标记。
@@ -15,7 +16,8 @@ export function relationsForEntries(relations:Relation[]|undefined,entries:Entry
 }
 export function withEntries(profile:Profile,entries:Entry[],rename?:{from:string;to:string}):Profile {
  const relations=relationsForEntries(profile.relations,entries,rename);
- return {...profile,entries,...carryWordStatus(profile,entries,rename),...(relations?{relations}:{})};
+ const {shields:_shields,...base}=profile;
+ return {...base,entries,...carryWordStatus(profile,entries,rename),...carryWordShields(profile,entries,rename),...(relations?{relations}:{})};
 }
 export function relationIndex(relations:Relation[]=[]){
  const index=new Map<string,Relation[]>();

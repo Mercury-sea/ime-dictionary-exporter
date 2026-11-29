@@ -20,5 +20,5 @@ const moved=savePhraseSheet(off,'开心','开怀',fields,false);assert.ok(paused
 const deleted=withEntries(moved,moved.entries.filter(e=>e.phrase!=='开怀'));assert.ok(!pausedWords(deleted).has('开怀'));
 assert.throws(()=>savePhraseSheet(p,undefined,' 开心 ',[fields[0]],true),/已有/);assert.throws(()=>savePhraseSheet(p,'开心','开心',[fields[0],{...fields[0],id:'diff'}],true),/重复/);
 assert.throws(()=>savePhraseSheet({...p,inputScheme:'wubi'},undefined,'测试',[{id:'k',code:'abcdef',enabled:true,priority:1}],true),/五笔/);
-assert.throws(()=>documentSchema.parse({profiles:[{...p,disabledWords:['无关词']}]}));assert.throws(()=>parseBackup({version:6,profiles:[p]}));
+assert.throws(()=>documentSchema.parse({profiles:[{...p,disabledWords:['无关词']}]}));assert.throws(()=>parseBackup({version:7,profiles:[p]}));
 console.log('PASS independent word/code state, old/new backups, seven export targets, duplicates, rename/delete, custom shortcuts and metadata.');

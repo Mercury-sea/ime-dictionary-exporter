@@ -8,18 +8,20 @@ import {CodeEditor} from './CodeEditor';
 import type {MarkFocus} from './RelatedPanel';
 import {useColumnDividers} from './ColumnDividers';
 import type {TableLayout} from '@/lib/table-layout';
+import {ShieldBubble} from './ShieldBubble';
 type Props={located?:string;markFocus:MarkFocus|null;inspectMark:(f:MarkFocus,el:HTMLElement)=>void;compactMarks:boolean;inspect:(code:string)=>void;layout:TableLayout;rows:WordGroup[];marks:Map<string,Relation[]>;selected:Set<string>;paused:Set<string>;busy:boolean;draft:Draft|null;error:string;
  select:(words:string[],on:boolean)=>void;open:(kind:Kind,word:string,el:HTMLElement,entry?:Entry)=>void;patch:(v:Partial<Draft>)=>void;save:()=>void;cancel:()=>void;
- remove:(w:string,el:HTMLElement)=>void;status:(word:string,on:boolean)=>void;full:(w:string,el:HTMLElement)=>void;relations:(w:string,el:HTMLElement)=>void};
+ shields?:Record<string,string[]>;editShield?:(w:string,el:HTMLElement)=>void;remove:(w:string,el:HTMLElement)=>void;status:(word:string,on:boolean)=>void;full:(w:string,el:HTMLElement)=>void;relations:(w:string,el:HTMLElement)=>void};
 function Cell({label,css,disabled,edit,inspect,children,entryId}:{entryId?:string;inspect?:()=>void;label:string;css:string;disabled:boolean;edit:(el:HTMLElement)=>void;children:ReactNode}){
  const pointer=useRef('');return <button type="button" className={css} data-entry-id={entryId} aria-label={label} title={inspect?'单击查询同码，双击编辑':label} disabled={disabled} onPointerDown={e=>{pointer.current=e.pointerType;}} onClick={e=>{inspect?.();if(e.detail===0||pointer.current==='touch'||pointer.current==='pen')edit(e.currentTarget);}} onDoubleClick={e=>edit(e.currentTarget)} onKeyDown={e=>{if(e.key==='F2'){e.preventDefault();edit(e.currentTarget);}}}>{children}</button>;
 }
-function WordHit({word,checked,disabled,choose,edit}:{word:string;checked:boolean;disabled:boolean;choose:()=>void;edit:(el:HTMLElement)=>void}){
+function WordHit({word,checked,disabled,choose,edit,shieldItems,onEditShield}:{word:string;checked:boolean;disabled:boolean;choose:()=>void;edit:(el:HTMLElement)=>void;shieldItems:string[];onEditShield:(w:string,el:HTMLElement)=>void}){
  const timer=useRef<number|undefined>(undefined),latest=useRef(choose);latest.current=choose;
  function stop(){window.clearTimeout(timer.current);timer.current=undefined;}
  useEffect(()=>{if(disabled)stop();return stop;},[disabled]);
- return <td className="pw-word-cell" onClick={e=>{if(disabled)return;if(e.detail===0){stop();latest.current();return;}stop();if(e.detail===1)timer.current=window.setTimeout(()=>{timer.current=undefined;latest.current();},350);}} onDoubleClick={e=>{if(disabled)return;stop();edit(e.currentTarget.querySelector('button')||e.currentTarget);}}>
- <button type="button" className="gi-word pw-word-hit" disabled={disabled} aria-label={'选择或编辑词条 '+word} aria-pressed={checked} title="单击选择，双击改名；空格选择，Enter 或 F2 改名" onKeyDown={e=>{if(e.key==='F2'||e.key==='Enter'){e.preventDefault();stop();edit(e.currentTarget);}}}>{word}</button></td>;
+ return <td className="pw-word-cell" onClick={e=>{if(disabled)return;if(e.detail===0){stop();latest.current();return;}stop();if(e.detail===1)timer.current=window.setTimeout(()=>{timer.current=undefined;latest.current();},350);}} onDoubleClick={e=>{if(disabled)return;stop();edit(e.currentTarget.querySelector('button.pw-word-hit')||e.currentTarget);}}>
+ <div className="pw-word-stack"><button type="button" className="gi-word pw-word-hit" disabled={disabled} aria-label={'选择或编辑词条 '+word} aria-pressed={checked} title="单击选择，双击改名；空格选择，Enter 或 F2 改名" onKeyDown={e=>{if(e.key==='F2'||e.key==='Enter'){e.preventDefault();stop();edit(e.currentTarget);}}}>{word}</button>
+ <ShieldBubble word={word} items={shieldItems} disabled={disabled} onEdit={onEditShield}/></div></td>;
 }
 function MarkChip({w,m,p,locked}:{w:string;m:RelationSummary;p:Props;locked:boolean}){
  const timer=useRef<number|undefined>(undefined),pointer=useRef('');
@@ -47,7 +49,7 @@ export function GridCells(p:Props){
  {p.rows.map(g=>{const w=g.phrase,checked=p.selected.has(w),on=!p.paused.has(w),here=p.draft?.original===w,marks=relatedMarks(w,p.marks.get(w)||[]);
  return <tr key={w} data-phrase={w} data-located={p.located===w||undefined} className={checked?'gi-selected':undefined}>
  <td className="gi-check"><input type="checkbox" checked={checked} disabled={locked} aria-label={'选择词条 '+w} onChange={()=>p.select([w],!checked)}/></td>
- {here&&p.draft?.kind==='word'?<td className="pw-word-cell"><Edit p={p}/></td>:<WordHit word={w} checked={checked} disabled={locked} choose={()=>p.select([w],!checked)} edit={el=>p.open('word',w,el)}/>}
+ {here&&p.draft?.kind==='word'?<td className="pw-word-cell"><Edit p={p}/></td>:<WordHit word={w} checked={checked} disabled={locked} choose={()=>p.select([w],!checked)} edit={el=>p.open('word',w,el)} shieldItems={p.shields?.[w]||[]} onEditShield={(word,el)=>(p.editShield||p.full)(word,el)}/>}
  <td onDoubleClick={e=>{if(!locked&&e.target===e.currentTarget)p.relations(w,e.currentTarget);}}>{marks.length?<div className="mark-chips">{marks.map(m=><MarkChip key={JSON.stringify([m.kind,m.label])} w={w} m={m} p={p} locked={locked}/>)}</div>:<Cell css="gi-marks" label={'编辑关联标记 '+w} disabled={locked} edit={el=>p.relations(w,el)}>—</Cell>}</td>
  <td><div className="gi-tokens">{g.entries.map(e=>here&&p.draft?.kind==='code'&&p.draft.id===e.id?<CodeEditor key={e.id} draft={p.draft} entry={e} error={p.error} busy={p.busy} patch={p.patch} save={p.save} cancel={p.cancel}/>:<Cell key={e.id} entryId={e.id} inspect={e.code?()=>p.inspect(e.code):undefined} css={'gi-token'+(e.enabled?'':' gi-off')} disabled={locked} label={'编辑输入码 '+(e.code||'无输入码')+'，优先级 '+e.priority+'，'+(e.enabled?'启用':'停用')} edit={el=>p.open('code',w,el,e)}><span className="gi-code">{e.code||'无输入码'}</span><small>{e.priority}</small></Cell>)}</div></td>
  <td className="rg-state-cell"><button type="button" role="switch" aria-checked={on} aria-label={w+'的词条状态'} title={on?(g.entries.some(e=>e.enabled)?'停用整词，保留各码设置':'词条已启用，当前没有启用的输入码'):'启用整词，保留各码设置'} className={'pw-status '+(on?'is-on':'is-off')} disabled={locked} onClick={()=>p.status(w,!on)}>{on?'启用':'停用'}</button>{on&&!g.entries.some(e=>e.enabled)&&<small className="trial-no-codes">无启用码，不会导出</small>}</td>

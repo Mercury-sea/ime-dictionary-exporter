@@ -44,7 +44,7 @@ assert.equal(backupDocument({ profiles: [profile] }).version, 2);
 assert.equal(backupDocument({ profiles: [tagged] }).version, 3);
 for (const version of [undefined, 1, 2]) assert.deepEqual(parseBackup({ version, profiles: [profile] }).profiles[0], profile);
 assert.deepEqual(parseBackup(backupDocument({ profiles: [tagged] })).profiles[0], tagged);
-assert.throws(() => parseBackup({ version: 6, profiles: [tagged] }), /更新/);
+assert.throws(() => parseBackup({ version: 7, profiles: [tagged] }), /更新/);
 for (const label of ['', '  ', 'x'.repeat(21), '含\n换行']) {
   assert.throws(() => documentSchema.parse({ profiles: [{ ...profile, relations: [{ ...tags[0], label }] }] }));
 }

@@ -34,14 +34,13 @@ import {groupEntries} from '@/lib/word-groups';
 import {usePageSize} from '@/lib/page-size';
 import {useTableLayout} from '@/lib/table-layout';
 import {inputSchemes,normalizeCode,codeError,schemeFor,type InputScheme} from '@/lib/input-schemes';
-import {mergeGboard} from '@/lib/gboard';
 import {IncomingLexicon} from '@/components/IncomingLexicon';
 import {builtIns,Shelf} from '@/components/Shelf';
 import {BookDirectory,CodeLookup,CompactLookup} from '@/components/WorkspaceRails';
 import {RelatedPanel,CompactRelations,type MarkFocus} from '@/components/RelatedPanel';
 import {sortWordRows,revealWord} from '@/lib/table-navigation';
 import {isRelationDemo} from '@/lib/relation-example';
-import type {Incoming} from '@/lib/incoming';
+import {mergeIncomingProfile,type Incoming} from '@/lib/incoming';
 
 type BuiltinUndo={document:Lexicon;revision:number;active:string};
 type WordDeletion={profileId:string;phrases:string[];ids:string[];batch:boolean;code?:string};
@@ -226,12 +225,13 @@ export default function Home() {
   const cur=state.current.doc,shown=cur?.profiles.find(p=>p.id===state.current.active);if(!cur||!shown)throw new Error('请重新打开词库。');
   let next:Profile;
   if(merge){
-   const result=mergeGboard(shown,data.entries);if(!result.added&&!result.updated)throw new Error('这些词条与输入码都已存在，无需重复导入。');
-   if(cur.profiles.reduce((sum,p)=>sum+p.entries.length,0)+result.added>10000)throw new Error('全部词库合计最多可保存 10,000 条输入记录。');next=withEntries(shown,result.entries);await commit({...cur,profiles:cur.profiles.map(p=>p.id===shown.id?next:p)});
-   toast.success('已并入 '+result.added+' 条输入记录'+(result.updated?'，更新 '+result.updated+' 条语言标记':'')+(result.duplicates?'，跳过 '+result.duplicates+' 条重复记录':''));
+   const result=mergeIncomingProfile(shown,data);if(!result.added&&!result.updated&&!result.mergedShields&&!result.mergedRelations)throw new Error('这些词条、关联标记与屏蔽项都已存在，无需重复导入。');
+   if(cur.profiles.reduce((sum,p)=>sum+p.entries.length,0)+result.added>10000)throw new Error('全部词库合计最多可保存 10,000 条输入记录。');next=result.profile;await commit({...cur,profiles:cur.profiles.map(p=>p.id===shown.id?next:p)});
+   toast.success('已并入 '+result.added+' 条输入记录'+(result.updated?'，更新 '+result.updated+' 条语言标记':'')+(result.mergedShields?'，合并 '+result.mergedShields+' 项屏蔽词':'')+(result.mergedRelations?'，合并 '+result.mergedRelations+' 组关联标记':'')+(result.duplicates?'，跳过 '+result.duplicates+' 条重复记录':''));
   }else{
    if(cur.profiles.length>=20)throw new Error('最多可保存 20 本词库。');if(cur.profiles.some(p=>p.name===name))throw new Error('已有同名词库，请换个名称。');
-   next={id:crypto.randomUUID(),name,description:'导入自'+data.label,format:data.target,inputScheme:'custom',entries:data.entries};
+   const freshProfile:Profile={id:crypto.randomUUID(),name,description:data.description||'导入自'+data.label,format:data.target,inputScheme:data.inputScheme||'custom',entries:data.entries,...(data.disabledWords?{disabledWords:data.disabledWords}:{}),...(data.relations?{relations:data.relations}:{}),...(data.shields?{shields:data.shields}:{})};
+   next=withEntries(freshProfile,freshProfile.entries);
    if(cur.profiles.reduce((sum,p)=>sum+p.entries.length,0)+next.entries.length>10000)throw new Error('全部词库合计最多可保存 10,000 条输入记录。请拆分后导入。');
    await commit({...cur,profiles:[...cur.profiles,next]});toast.success('已打开「'+name+'」');
   }

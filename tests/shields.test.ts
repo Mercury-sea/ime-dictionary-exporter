@@ -5,6 +5,7 @@ import { buildShieldRows, parseShieldInput, sameCodePhrases, setWordShields, syn
 import { savePhraseSheet } from '../src/lib/phrase-sheet';
 import { withEntries } from '../src/lib/relations';
 import { exportPackage, planExport } from '../src/lib/export';
+import { mergeIncomingProfile, profileToIncoming, readIncomingText } from '../src/lib/incoming';
 
 assert.deepEqual(parseShieldInput(' 词甲, 词乙，词甲\n词丙 '), ['词甲', '词乙', '词丙']);
 
@@ -149,5 +150,17 @@ assert.equal(backed.version, 6);
 const parsed = parseBackup(backed);
 assert.deepEqual(parsed.profiles[0].shields, withShield.shields);
 assert.deepEqual(parsed.profiles[1].shields, withIndependent.shields);
+
+
+// IncomingLexicon JSON backup import: multi-profile selection, independent IDs, full metadata & merge
+const incomingJson = readIncomingText(JSON.stringify(backed));
+assert.equal(incomingJson.backupProfiles?.length, 2);
+const pickedIncoming = profileToIncoming(incomingJson.backupProfiles![1], incomingJson.backupProfiles);
+assert.deepEqual(pickedIncoming.shields, withIndependent.shields);
+assert.notEqual(pickedIncoming.entries[0].id, withIndependent.entries[0].id);
+const mergedRes = mergeIncomingProfile(cleanProfile, pickedIncoming);
+assert.equal(mergedRes.added, 4);
+assert.equal(mergedRes.mergedShields, 2);
+assert.deepEqual(wordShieldItems(mergedRes.profile, '母父'), [{ word: '父母', codes: ['fumu', 'fm'] }]);
 
 console.log('PASS: shields normalization, subset & independent multi-code shields, code retention, same-code sync, per-IME demotion, and v6 backup.');

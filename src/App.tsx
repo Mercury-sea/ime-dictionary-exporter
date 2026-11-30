@@ -70,7 +70,7 @@ export default function Home() {
  const [exportRightTab,setExportRightTab]=useState<'steps'|'preview'>('steps');
  const [exportShieldOpen,setExportShieldOpen]=useState(true);
  const [exportPreviewQuery,setExportPreviewQuery]=useState('');
- const [showBackTop,setShowBackTop]=useState(false),[scrolled,setScrolled]=useState(false);
+ const [scrolled,setScrolled]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [cell,setCell]=useState<Draft|null>(null),[cellError,setCellError]=useState('');
  const editorTrigger=useRef<HTMLElement|null>(null);
@@ -195,7 +195,7 @@ export default function Home() {
  function resetScroll(){const box=document.querySelector<HTMLElement>('.gi-scroll');if(box)box.scrollTop=0;}
  useEffect(()=>{resetScroll();},[currentPage,pagination.size,query,active,cat,filter,extra,markFilter,femaleOnly,shieldOnly,sortOrder]);
  useEffect(()=>{const el=padStickyRef.current;if(!el)return;const sync=()=>{el.parentElement?.style.setProperty('--pad-sticky-h',el.getBoundingClientRect().height+'px');};sync();if(typeof ResizeObserver==='undefined')return;const ro=new ResizeObserver(sync);ro.observe(el);return()=>ro.disconnect();},[profile?.id,query,filter,markFilter,sortOrder]);
- useEffect(()=>{const onScroll=()=>{const y=window.scrollY;setScrolled(y>12);setShowBackTop(y>240);};onScroll();window.addEventListener('scroll',onScroll,{passive:true});return()=>window.removeEventListener('scroll',onScroll);},[]);
+ useEffect(()=>{const onScroll=()=>{setScrolled(window.scrollY>12);};onScroll();window.addEventListener('scroll',onScroll,{passive:true});return()=>window.removeEventListener('scroll',onScroll);},[]);
  function rowElement(word:string){return Array.from(document.querySelectorAll<HTMLElement>('.gi-table tr[data-phrase]')).find(el=>el.dataset.phrase===word);}
  useEffect(()=>{
   if(!located)return;const frame=requestAnimationFrame(()=>{const row=rowElement(located.word);row?.querySelector<HTMLElement>('.pw-word-hit')?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest',inline:'nearest'});});return()=>cancelAnimationFrame(frame);
@@ -347,6 +347,6 @@ export default function Home() {
  {tour&&<Walkthrough close={endTour} hasWords={!!all.length} hasRows={!!rows.length} onReturnFocus={()=>helpButton.current?.focus({preventScroll:true})}/>}
  <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}><DialogContent className="settings-dialog" onCloseAutoFocus={event=>{event.preventDefault();settingsButton.current?.focus();}}><DialogHeader><DialogTitle>设置</DialogTitle><DialogDescription>导出偏好、显示模式与词库数据管理。</DialogDescription></DialogHeader><SettingsContent displayMode={display.mode} onDisplayMode={display.choose} saveFailed={display.saveFailed} exportDefaults={exportPreferences.defaults} onExportDefault={exportPreferences.choose} exportSaveFailed={exportPreferences.saveFailed} currentScheme={category(profile)} onBackup={backup} onRestore={()=>backupInput.current?.click()} profileCount={doc.profiles.length} onClear={()=>{setClearConfirmed(false);setClearOpen(true);}} clearButtonRef={clearButton} busy={busy} storageMode={storageMode}/></DialogContent></Dialog>
  <AlertDialog open={clearOpen} onOpenChange={open=>{if(!open&&!busy){setClearOpen(false);setClearConfirmed(false);}}}><AlertDialogContent className="clear-confirm-dialog" onCloseAutoFocus={event=>{event.preventDefault();clearButton.current?.focus();}}><AlertDialogHeader><AlertDialogTitle>清除全部词库数据？</AlertDialogTitle><AlertDialogDescription>{storageMode==='memory'?'本次仅清除当前临时会话中的全部词库数据。':'此操作将清空当前浏览器中保存的全部词库，无法直接撤销。'}</AlertDialogDescription></AlertDialogHeader><div className="confirm-summary"><div className="confirm-summary-grid"><div><span>将清除词库</span><strong>{doc.profiles.length} 本</strong></div><div><span>将清除记录</span><strong>{doc.profiles.reduce((n,p)=>n+p.entries.length,0)} 条</strong></div></div><p>包含所有自定义修改、排序与关联标记；已下载的 JSON 备份及显示/导出偏好保留。</p><button type="button" className="text-action" onClick={backup} disabled={busy}><Download size={14}/>先下载完整 JSON 备份</button></div><label className="confirm-guard"><input type="checkbox" checked={clearConfirmed} disabled={busy} onChange={e=>setClearConfirmed(e.target.checked)}/><span>我已了解清除后无法直接撤销，且已做好备份</span></label><AlertDialogFooter><AlertDialogCancel disabled={busy} onClick={()=>setClearConfirmed(false)}>取消</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={busy||!clearConfirmed} onClick={event=>{event.preventDefault();setClearConfirmed(false);void clearData();}}>确认清除全部数据</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
- {showBackTop&&<button type="button" className="back-to-top" aria-label="回到页面顶部" title="回到顶部" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}><ArrowUp size={16} aria-hidden="true"/><span>顶部</span></button>}
+ <button type="button" className="back-to-top" aria-label="回到页面顶部" title="回到顶部" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}><ArrowUp size={17} aria-hidden="true"/></button>
  </div>;
 }

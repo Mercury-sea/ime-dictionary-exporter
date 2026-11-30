@@ -1,6 +1,6 @@
 {
   "name": "ime-dictionary-exporter",
-  "version": "1.7.7",
+  "version": "1.7.8",
   "private": true,
   "description": "Multi-platform IME Custom Dictionary Exporter",
   "type": "module",

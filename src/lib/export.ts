@@ -6,7 +6,7 @@ import { withEntries } from './relations';
 import {gboardArchive,type GboardOptions} from './gboard';
 import {category} from './grid-edit';
 import {exportRestriction} from './export-policy';
-import {buildShieldListText,wordShields} from './shields';
+import {buildShieldListText,wordShieldItems,wordShields} from './shields';
 export type Excluded={entry:Entry;reason:string};
 export type ShieldPromotion={phrase:string;code:string;fromPriority:number;toPriority:number;shieldCount:number};
 export type ExportPlan={entries:Entry[];excluded:Excluded[];notes:string[];promotions:ShieldPromotion[];demotions:Entry[];shieldListText:string};
@@ -104,16 +104,28 @@ export function planExport(profile:Profile,format:Format,demotePriority?:number|
  if(activeDemote!==null&&Number.isInteger(activeDemote)&&activeDemote>=1&&activeDemote<=9&&profile.shields&&Object.keys(profile.shields).length>0){
   const exportedPair=new Set(entries.map(e=>JSON.stringify([e.code,e.phrase])));
   const seenDemotion=new Set<string>();
+  const codesByPhrase=new Map<string,string[]>();
+  const phraseOrder:string[]=[];
   for(const e of entries){
-   if(!e.code||!/^[a-z]+$/.test(e.code))continue;
-   const slot=Math.max(activeDemote,(used.get(e.code)||0)+1);
-   if(slot>9)continue;
-   for(const shieldWord of wordShields(profile,e.phrase)){
-    if(format==='microsoft'&&(e.code.length>32||shieldWord.length>64))continue;
-    const pairKey=JSON.stringify([e.code,shieldWord]);
-    if(exportedPair.has(pairKey)||seenDemotion.has(pairKey))continue;
-    seenDemotion.add(pairKey);
-    demotions.push({id:`shield:${e.code}:${shieldWord}`,code:e.code,phrase:shieldWord,priority:slot,enabled:true});
+   if(!codesByPhrase.has(e.phrase)){codesByPhrase.set(e.phrase,[]);phraseOrder.push(e.phrase);}
+   if(e.code){const list=codesByPhrase.get(e.phrase)!;if(!list.includes(e.code))list.push(e.code);}
+  }
+  for(const phrase of phraseOrder){
+   const specs=wordShieldItems(profile,phrase);
+   if(!specs.length)continue;
+   const entryCodes=codesByPhrase.get(phrase)||[];
+   for(const spec of specs){
+    const targetCodes=spec.codes&&spec.codes.length>0?spec.codes:entryCodes;
+    for(const code of targetCodes){
+     if(!code||!/^[a-z]+$/.test(code))continue;
+     const slot=Math.max(activeDemote,(used.get(code)||0)+1);
+     if(slot>9)continue;
+     if(format==='microsoft'&&(code.length>32||spec.word.length>64))continue;
+     const pairKey=JSON.stringify([code,spec.word]);
+     if(exportedPair.has(pairKey)||seenDemotion.has(pairKey))continue;
+     seenDemotion.add(pairKey);
+     demotions.push({id:`shield:${code}:${spec.word}`,code,phrase:spec.word,priority:slot,enabled:true});
+    }
    }
   }
  }

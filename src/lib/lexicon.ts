@@ -16,7 +16,13 @@ export type RelationKind = Relation['kind'];
 export function relationKey(relation: Pick<Relation,'kind'|'label'|'phrases'>){return JSON.stringify([relation.kind,relation.label||'',[...relation.phrases].sort()]);}
 export function relationLabel(relation:Relation){return relation.kind==='custom'?relation.label!:relationKinds[relation.kind];}
 export const shieldWordSchema = z.string().trim().min(1).max(100).refine(s => !/[\u0000-\u001f\u007f]/.test(s), '屏蔽项不可包含换行或控制字符');
-export const profileSchema = z.object({ id: z.string().min(1).max(100), name: z.string().trim().min(1).max(40), description: z.string().max(200), format: z.enum(['sogou','qq','microsoft','apple','mobile','iflytek','gboard']), inputScheme:z.enum(['pinyin','double','wubi','custom']).optional(), originalCount: z.number().int().nonnegative().optional(), entries: z.array(entrySchema).max(10000), disabledWords:z.array(entrySchema.shape.phrase).max(10000).optional(), relations: z.array(relationSchema).max(1000).optional(), shields: z.record(z.string().min(1).max(500), z.array(shieldWordSchema).min(1).max(50)).optional() }).superRefine((profile,ctx)=>{if(!profile.inputScheme)return;for(const [index,entry] of profile.entries.entries()){const message=codeError(entry.code,profile.inputScheme);if(message){ctx.addIssue({code:'custom',path:['entries',index,'code'],message});break;}}});
+export const shieldCodeSchema = z.string().trim().min(1).max(100).refine(s => !/[\u0000-\u001f\u007f]/.test(s), '屏蔽输入码不可包含换行或控制字符');
+export const shieldItemSchema = z.union([
+ shieldWordSchema,
+ z.object({ word: shieldWordSchema, codes: z.array(shieldCodeSchema).min(1).max(50).optional() })
+]);
+export type ShieldItem = z.infer<typeof shieldItemSchema>;
+export const profileSchema = z.object({ id: z.string().min(1).max(100), name: z.string().trim().min(1).max(40), description: z.string().max(200), format: z.enum(['sogou','qq','microsoft','apple','mobile','iflytek','gboard']), inputScheme:z.enum(['pinyin','double','wubi','custom']).optional(), originalCount: z.number().int().nonnegative().optional(), entries: z.array(entrySchema).max(10000), disabledWords:z.array(entrySchema.shape.phrase).max(10000).optional(), relations: z.array(relationSchema).max(1000).optional(), shields: z.record(z.string().min(1).max(500), z.array(shieldItemSchema).min(1).max(50)).optional() }).superRefine((profile,ctx)=>{if(!profile.inputScheme)return;for(const [index,entry] of profile.entries.entries()){const message=codeError(entry.code,profile.inputScheme);if(message){ctx.addIssue({code:'custom',path:['entries',index,'code'],message});break;}}});
 export const documentSchema = z.object({ profiles: z.array(profileSchema).min(1).max(20) }).superRefine((doc,ctx) => {
  if(new Set(doc.profiles.map(p=>p.id)).size!==doc.profiles.length) ctx.addIssue({code:'custom',message:'词库编号重复'});
  let total=0,relationMembers=0;
@@ -38,7 +44,9 @@ export const documentSchema = z.object({ profiles: z.array(profileSchema).min(1)
   if(!p.shields)continue;
   const words=new Set(p.entries.map(e=>e.phrase));
   for(const [word,list] of Object.entries(p.shields)){
-   if(!words.has(word)||new Set(list).size!==list.length)ctx.addIssue({code:'custom',message:'屏蔽项重复或对应词条不在当前词库中'});
+   const itemWords=list.map(x=>typeof x==='string'?x:x.word);
+   const dupCode=list.some(x=>typeof x!=='string'&&x.codes&&new Set(x.codes).size!==x.codes.length);
+   if(!words.has(word)||new Set(itemWords).size!==itemWords.length||dupCode)ctx.addIssue({code:'custom',message:'屏蔽项重复或对应词条不在当前词库中'});
    shieldItems+=list.length;
   }
  }

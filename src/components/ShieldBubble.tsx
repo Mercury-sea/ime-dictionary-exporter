@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import type { ShieldItem } from '@/lib/lexicon';
+import { toShieldSpec } from '@/lib/shields';
 
 type Props = {
   word: string;
-  items: string[];
+  items: ShieldItem[];
   disabled: boolean;
   onEdit: (word: string, el: HTMLElement) => void;
 };
@@ -29,6 +31,7 @@ function EyeSlashIcon() {
 }
 
 export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
+  const specs = items.map(toShieldSpec);
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [allClear, setAllClear] = useState(false);
@@ -44,7 +47,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
   const popRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
 
-  const allVisible = allClear || (items.length > 0 && revealed.length === items.length);
+  const allVisible = allClear || (specs.length > 0 && revealed.length === specs.length);
 
   function clearHideTimer() {
     if (hideTimer.current !== undefined) {
@@ -65,7 +68,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
     const anchor = pillRef.current;
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
-    const bw = 248;
+    const bw = 264;
     const bh = popRef.current?.offsetHeight || 136;
     const margin = 10;
 
@@ -120,7 +123,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
     if (disabled && open) closeAll();
   }, [disabled, open]);
 
-  if (!items.length) {
+  if (!specs.length) {
     return (
       <div
         className="shield-pill-wrap"
@@ -132,7 +135,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
           type="button"
           disabled={disabled}
           className="shield-pill is-empty"
-          title="可在此设置希望被挤出输入法候选栏前排的同码忤女词"
+          title="可在此设置希望被挤出输入法候选栏前排的屏蔽词"
           aria-label={'为 ' + word + ' 设置屏蔽词'}
           onClick={(e) => {
             e.stopPropagation();
@@ -158,7 +161,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
         className={'shield-pill' + (open ? ' is-active' : '') + (pinned ? ' is-pinned' : '')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={'查看 ' + word + ' 的 ' + items.length + ' 个屏蔽项'}
+        aria-label={'查看 ' + word + ' 的 ' + specs.length + ' 个屏蔽项'}
         onMouseEnter={() => {
           if (disabled) return;
           clearHideTimer();
@@ -181,7 +184,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
           <circle cx="12" cy="12" r="10" />
           <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
         </svg>
-        <span>屏蔽 {items.length}</span>
+        <span>屏蔽 {specs.length}</span>
       </button>
 
       {open &&
@@ -214,11 +217,11 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
               </button>
             </div>
             <div className="sp-items">
-              {items.map((item, idx) => {
+              {specs.map((spec, idx) => {
                 const clear = allClear || revealed.includes(idx);
                 return (
                   <button
-                    key={item}
+                    key={spec.word}
                     type="button"
                     className={'sp-word' + (clear ? '' : ' is-blurred')}
                     title="点击切换清晰/模糊"
@@ -226,7 +229,7 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
                       e.stopPropagation();
                       if (allClear) {
                         setAllClear(false);
-                        setRevealed(items.map((_, i) => i).filter((i) => i !== idx));
+                        setRevealed(specs.map((_, i) => i).filter((i) => i !== idx));
                       } else if (revealed.includes(idx)) {
                         setRevealed(revealed.filter((i) => i !== idx));
                       } else {
@@ -234,7 +237,10 @@ export function ShieldBubble({ word, items, disabled, onEdit }: Props) {
                       }
                     }}
                   >
-                    <span>{item}</span>
+                    <span className="sp-word-text">{spec.word}</span>
+                    {spec.codes && spec.codes.length > 0 && (
+                      <code className="sp-word-code">{spec.codes.join(' · ')}</code>
+                    )}
                   </button>
                 );
               })}

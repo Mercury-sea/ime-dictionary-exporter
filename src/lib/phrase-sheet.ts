@@ -1,10 +1,10 @@
-import {type Profile} from './lexicon';
+import {type Profile, type ShieldItem} from './lexicon';
 import {saveWordGroup,type CodeDraft} from './word-groups';
 import {codeError,normalizeCode} from './input-schemes';
 import {setWordStatus} from './word-status';
-import {syncWordShields} from './shields';
+import {syncWordShields, type ShieldSpec} from './shields';
 
-export function savePhraseSheet(p:Profile,original:string|undefined,name:string,codes:CodeDraft[],on:boolean,shields?:string[]):Profile{
+export function savePhraseSheet(p:Profile,original:string|undefined,name:string,codes:CodeDraft[],on:boolean,shields?:(ShieldItem|ShieldSpec)[]):Profile{
  const phrase=name.trim();
  if(!phrase||phrase.length>500||/[\u0000-\u001f\u007f]/.test(phrase))throw new Error('请填写有效词条，最多 500 个字符。');
  if(phrase!==original&&p.entries.some(e=>e.phrase===phrase))throw new Error('当前词库已有这个词条，请打开已有词条添加输入码。');

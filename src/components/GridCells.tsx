@@ -1,6 +1,6 @@
 import {useEffect,useRef,type KeyboardEvent,type ReactNode} from 'react';
 import {Check,X,Trash2} from 'lucide-react';
-import type {Entry,Relation} from '@/lib/lexicon';
+import type {Entry,Relation,ShieldItem} from '@/lib/lexicon';
 import type {Draft,Kind} from '@/lib/grid-edit';
 import type {WordGroup} from '@/lib/word-groups';
 import {relatedMarks, type RelationSummary} from '@/lib/relations';
@@ -11,11 +11,11 @@ import type {TableLayout} from '@/lib/table-layout';
 import {ShieldBubble} from './ShieldBubble';
 type Props={located?:string;markFocus:MarkFocus|null;inspectMark:(f:MarkFocus,el:HTMLElement)=>void;compactMarks:boolean;inspect:(code:string)=>void;layout:TableLayout;rows:WordGroup[];marks:Map<string,Relation[]>;selected:Set<string>;paused:Set<string>;busy:boolean;draft:Draft|null;error:string;
  select:(words:string[],on:boolean)=>void;open:(kind:Kind,word:string,el:HTMLElement,entry?:Entry)=>void;patch:(v:Partial<Draft>)=>void;save:()=>void;cancel:()=>void;
- shields?:Record<string,string[]>;editShield?:(w:string,el:HTMLElement)=>void;remove:(w:string,el:HTMLElement)=>void;status:(word:string,on:boolean)=>void;full:(w:string,el:HTMLElement)=>void;relations:(w:string,el:HTMLElement)=>void};
+ shields?:Record<string,ShieldItem[]>;editShield?:(w:string,el:HTMLElement)=>void;remove:(w:string,el:HTMLElement)=>void;status:(word:string,on:boolean)=>void;full:(w:string,el:HTMLElement)=>void;relations:(w:string,el:HTMLElement)=>void};
 function Cell({label,css,disabled,edit,inspect,children,entryId}:{entryId?:string;inspect?:()=>void;label:string;css:string;disabled:boolean;edit:(el:HTMLElement)=>void;children:ReactNode}){
  const pointer=useRef('');return <button type="button" className={css} data-entry-id={entryId} aria-label={label} title={inspect?'单击查询同码，双击编辑':label} disabled={disabled} onPointerDown={e=>{pointer.current=e.pointerType;}} onClick={e=>{inspect?.();if(e.detail===0||pointer.current==='touch'||pointer.current==='pen')edit(e.currentTarget);}} onDoubleClick={e=>edit(e.currentTarget)} onKeyDown={e=>{if(e.key==='F2'){e.preventDefault();edit(e.currentTarget);}}}>{children}</button>;
 }
-function WordHit({word,checked,disabled,choose,edit,shieldItems,onEditShield}:{word:string;checked:boolean;disabled:boolean;choose:()=>void;edit:(el:HTMLElement)=>void;shieldItems:string[];onEditShield:(w:string,el:HTMLElement)=>void}){
+function WordHit({word,checked,disabled,choose,edit,shieldItems,onEditShield}:{word:string;checked:boolean;disabled:boolean;choose:()=>void;edit:(el:HTMLElement)=>void;shieldItems:ShieldItem[];onEditShield:(w:string,el:HTMLElement)=>void}){
  const timer=useRef<number|undefined>(undefined),latest=useRef(choose);latest.current=choose;
  function stop(){window.clearTimeout(timer.current);timer.current=undefined;}
  useEffect(()=>{if(disabled)stop();return stop;},[disabled]);

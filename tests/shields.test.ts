@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { unzipSync, strFromU8 } from 'fflate';
 import { backupDocument, initialDocument, parseBackup, type Entry } from '../src/lib/lexicon';
-import { buildShieldRows, parseShieldInput, sameCodePhrases, setWordShields, syncWordShields, wordShields } from '../src/lib/shields';
+import { buildShieldRows, parseShieldInput, sameCodePhrases, setWordShields, syncWordShields, wordShieldItems, wordShields } from '../src/lib/shields';
 import { savePhraseSheet } from '../src/lib/phrase-sheet';
 import { withEntries } from '../src/lib/relations';
 import { exportPackage, planExport } from '../src/lib/export';
@@ -49,6 +49,69 @@ const saved = savePhraseSheet(cleanProfile, '正选词', '正选词', [{ id: 's2
 assert.deepEqual(wordShields(saved, '正选词'), ['待压低词A']);
 assert.deepEqual(wordShields(saved, '普通词'), ['待压低词A']);
 
+// Per-shield subset codes & independent multi-codes (never added to profile.entries)
+const multiEntries: Entry[] = [
+  { id: 'm1', code: 'yulequan', phrase: '愉乐圈', priority: 1, enabled: true },
+  { id: 'm2', code: 'yuleq', phrase: '愉乐圈', priority: 1, enabled: true },
+  { id: 'm3', code: 'ylq', phrase: '愉乐圈', priority: 1, enabled: true },
+  { id: 'm4', code: 'mufu', phrase: '母父', priority: 1, enabled: true }
+];
+const multiProfile = { ...base, entries: multiEntries };
+const withSubset = savePhraseSheet(
+  multiProfile,
+  '愉乐圈',
+  '愉乐圈',
+  [
+    { id: 'm1', code: 'yulequan', priority: 1, enabled: true },
+    { id: 'm2', code: 'yuleq', priority: 1, enabled: true },
+    { id: 'm3', code: 'ylq', priority: 1, enabled: true }
+  ],
+  true,
+  [{ word: '娱乐圈', codes: ['yulequan', 'yuleq'] }]
+);
+const withIndependent = savePhraseSheet(
+  withSubset,
+  '母父',
+  '母父',
+  [{ id: 'm4', code: 'mufu', priority: 1, enabled: true }],
+  true,
+  [{ word: '父母', codes: ['fumu', 'fm'] }]
+);
+assert.equal(withIndependent.entries.some(e => e.code === 'fumu' || e.code === 'fm'), false);
+assert.deepEqual(wordShieldItems(withIndependent, '母父'), [{ word: '父母', codes: ['fumu', 'fm'] }]);
+const customMsPlan = planExport(withIndependent, 'microsoft');
+assert.deepEqual(
+  customMsPlan.demotions.map(d => [d.code, d.phrase, d.priority]),
+  [
+    ['yulequan', '娱乐圈', 9],
+    ['yuleq', '娱乐圈', 9],
+    ['fumu', '父母', 9],
+    ['fm', '父母', 9]
+  ]
+);
+assert.equal(customMsPlan.demotions.some(d => d.code === 'ylq' || d.code === 'mufu'), false);
+assert.deepEqual(buildShieldRows(withIndependent, customMsPlan.entries), [
+  { code: 'yulequan', words: ['娱乐圈'] },
+  { code: 'yuleq', words: ['娱乐圈'] },
+  { code: 'fumu', words: ['父母'] },
+  { code: 'fm', words: ['父母'] }
+]);
+
+// Removing an entry code retains bound shield code inside the shield item
+const afterDropCode = savePhraseSheet(
+  withIndependent,
+  '愉乐圈',
+  '愉乐圈',
+  [
+    { id: 'm1', code: 'yulequan', priority: 1, enabled: true },
+    { id: 'm3', code: 'ylq', priority: 1, enabled: true }
+  ],
+  true,
+  wordShieldItems(withIndependent, '愉乐圈')
+);
+assert.equal(afterDropCode.entries.some(e => e.code === 'yuleq'), false);
+assert.deepEqual(wordShieldItems(afterDropCode, '愉乐圈'), [{ word: '娱乐圈', codes: ['yulequan', 'yuleq'] }]);
+
 // Microsoft defaults to priority-9 demotion while preserving custom entry's original priority
 const msPlan = planExport(withShield, 'microsoft');
 assert.equal(msPlan.entries.find(e => e.phrase === '普通词')?.priority, 1);
@@ -80,10 +143,11 @@ assert.ok(gboardPlan.shieldListText.length > 0);
 const gboardZip = unzipSync(exportPackage(withShield, 'gboard'));
 assert.deepEqual(Object.keys(gboardZip), ['dictionary.txt']);
 
-// Backup v6 roundtrip
-const backed = backupDocument({ profiles: [withShield] });
+// Backup v6 roundtrip for both string shields and object shields with custom codes
+const backed = backupDocument({ profiles: [withShield, { ...withIndependent, id: 'windows-custom' }] });
 assert.equal(backed.version, 6);
 const parsed = parseBackup(backed);
 assert.deepEqual(parsed.profiles[0].shields, withShield.shields);
+assert.deepEqual(parsed.profiles[1].shields, withIndependent.shields);
 
-console.log('PASS: shields normalization, same-code sync, per-IME default demote priority (ms=9, sogou/qq=off), custom 7/8/9 demotion, deduplicated rows, and v6 backup.');
+console.log('PASS: shields normalization, subset & independent multi-code shields, code retention, same-code sync, per-IME demotion, and v6 backup.');

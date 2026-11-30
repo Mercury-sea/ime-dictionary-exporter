@@ -18,7 +18,7 @@ export function PhraseSheet(p:Props){
  const [relations,setRelations]=useState<Relation[]>(p.profile.relations||[]),[anchor]=useState(()=>p.original||crypto.randomUUID());
  const [shields,setShields]=useState<ShieldSpec[]>(()=>fresh?[]:wordShieldItems(p.profile,p.original!));
  const [tab,setTab]=useState<SheetTab>(p.expandShield?'shields':'codes');
- const [shieldGuideOpen,setShieldGuideOpen]=useState<boolean>(()=>fresh||wordShieldItems(p.profile,p.original!).length===0);
+ const [shieldGuideOpen,setShieldGuideOpen]=useState(false);
  const [shieldDraft,setShieldDraft]=useState('');
  const [expandedShield,setExpandedShield]=useState<string|null>(null);
  const [customCodeDraft,setCustomCodeDraft]=useState<Record<string,string>>({});
@@ -36,17 +36,20 @@ export function PhraseSheet(p:Props){
   const added=parseShieldInput(shieldDraft);
   if(!added.length)return;
   mark();
+  let firstAdded:string|null=null;
   setShields(prev=>{
    const existing=new Set(prev.map(x=>x.word));
    const next=[...prev];
    for(const word of added){
     if(!existing.has(word)&&next.length<50){
+     if(firstAdded===null)firstAdded=word;
      existing.add(word);
      next.push({word});
     }
    }
    return next;
   });
+  setExpandedShield(firstAdded||added[0]);
   setShieldDraft('');
  }
  function patchShield(word:string,updater:(spec:ShieldSpec)=>ShieldSpec){
@@ -123,21 +126,21 @@ export function PhraseSheet(p:Props){
     </div>}
 
     {tab==='shields'&&<div className="pw-stage-pane">
-     <div className="pw-pane-head"><span className="pw-pane-label">屏蔽项与生效屏蔽码</span><span className="pw-stage-count">{shields.length ? `已设 ${shields.length} 项` : '暂未设置'}</span></div>
+     <div className="pw-pane-head"><span className="pw-pane-label">屏蔽项与屏蔽词输入码</span><span className="pw-stage-count">{shields.length ? `已设 ${shields.length} 项` : '暂未设置'}</span></div>
      <div className="shield-input-row">
       <input type="text" aria-label="添加屏蔽项" placeholder="输入需后置的屏蔽项，多个屏蔽项用逗号隔开，确认后回车添加" maxLength={200} value={shieldDraft} disabled={p.busy} onChange={e=>{mark();setShieldDraft(e.target.value);}} onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)){e.preventDefault();addShieldItems();}}}/>
       <button type="button" className="pw-check-dup shield-add-btn" disabled={p.busy||!shieldDraft.trim()} onClick={addShieldItems}>添加</button>
      </div>
      <div className={'shield-guide-box'+(shieldGuideOpen?' is-open':'')}>
       <button type="button" className="shield-guide-btn" aria-expanded={shieldGuideOpen} onClick={()=>setShieldGuideOpen(v=>!v)}>
-       <span>屏蔽码怎么设？（3 种常见情况）</span>
+       <span>屏蔽词输入码怎么设？（3 种常见情况）</span>
        <span className="shield-guide-toggle">{shieldGuideOpen?'收起':'展开'}<ChevronDown size={13} className="shield-guide-chevron" aria-hidden="true"/></span>
       </button>
       {shieldGuideOpen&&<div className="shield-guide-body">
        <div>1、<b>同音屏蔽</b>：屏蔽项默认继承母词条全部输入码，无需二次设置。</div>
-       <div>2、<b>只与部分码重音</b>：点击「设置屏蔽码」，勾选母词条对应输入码即可。</div>
-       <div>3、<b>不同音屏蔽</b>：以「母父」、「父母」为例，在「独立屏蔽码」处输入 <code>fumu</code>，添加屏蔽码。</div>
-       <div className="shield-guide-tip">注意：屏蔽码仅存于屏蔽列表，不干扰词库词条。</div>
+       <div>2、<b>只与部分码重音</b>：点击「屏蔽词输入码设置」，勾选母词条对应输入码即可。</div>
+       <div>3、<b>不同音屏蔽</b>：以「母父」、「父母」为例，在「独立屏蔽词输入码」处输入 <code>fumu</code>，添加输入码。</div>
+       <div className="shield-guide-tip">注意：屏蔽词输入码仅存于屏蔽列表，不干扰词库词条。</div>
       </div>}
      </div>
      {shields.length?<div className="shield-item-list">{shields.map(spec=>{
@@ -145,7 +148,7 @@ export function PhraseSheet(p:Props){
       const bound=spec.codes||[];
       const isAll=bound.length===0;
       const customCodes=bound.filter(c=>!entryCodeSet.has(c));
-      const scopeLabel=isAll?'屏蔽码状态：继承母词条（默认设置）':customCodes.length>0?`屏蔽码状态：含独立码 · ${bound.join(' / ')}`:`屏蔽码状态：指定 · ${bound.join(' / ')}`;
+      const scopeLabel=isAll?'屏蔽词输入码状态：继承母词条（默认设置）':customCodes.length>0?`屏蔽词输入码状态：含独立输入码 · ${bound.join(' / ')}`:`屏蔽词输入码状态：指定 · ${bound.join(' / ')}`;
       const scopeCls=isAll?'':customCodes.length>0?' is-custom':' is-subset';
       return <div key={spec.word} className={'shield-item-card'+(isExp?' is-expanded':'')}>
        <div className="shield-item-top">
@@ -154,16 +157,16 @@ export function PhraseSheet(p:Props){
          <span className={'shield-scope-badge'+scopeCls} title={scopeLabel}>{scopeLabel}</span>
         </div>
         <div className="shield-item-ops">
-         <button type="button" className="shield-cfg-btn" aria-expanded={isExp} disabled={p.busy} onClick={()=>setExpandedShield(isExp?null:spec.word)}>{isExp?'收起':'设置屏蔽码'}</button>
+         <button type="button" className="shield-cfg-btn" aria-expanded={isExp} disabled={p.busy} onClick={()=>setExpandedShield(isExp?null:spec.word)}>{isExp?'收起':'屏蔽词输入码设置'}</button>
          <button type="button" className="shield-del-btn" aria-label={'移除屏蔽项 '+spec.word} disabled={p.busy} onClick={()=>{mark();setShields(s=>s.filter(x=>x.word!==spec.word));if(expandedShield===spec.word)setExpandedShield(null);}}>×</button>
         </div>
        </div>
        {isExp&&<div className="shield-code-picker">
         <div className="shield-mode-row">
-         <span>屏蔽码生效方式</span>
+         <span>屏蔽词输入码生效方式</span>
          <div className="shield-mode-pills">
           <button type="button" className={isAll?'is-active':undefined} disabled={p.busy} onClick={()=>patchShield(spec.word,s=>({word:s.word}))}>继承母词条（默认）</button>
-          <button type="button" className={!isAll?'is-active':undefined} disabled={p.busy} onClick={()=>patchShield(spec.word,s=>s.codes&&s.codes.length?s:{word:s.word,codes:entryCodes.length?[...entryCodes]:undefined})}>指定 / 独立屏蔽码</button>
+          <button type="button" className={!isAll?'is-active':undefined} disabled={p.busy} onClick={()=>patchShield(spec.word,s=>s.codes&&s.codes.length?s:{word:s.word,codes:entryCodes.length?[...entryCodes]:undefined})}>指定 / 独立输入码</button>
          </div>
         </div>
         {entryCodes.length>0&&<div className="shield-picker-group">
@@ -178,13 +181,13 @@ export function PhraseSheet(p:Props){
          })}</div>
         </div>}
         <div className="shield-picker-group">
-         <span className="shield-picker-sub">独立屏蔽码：<small className="shield-picker-note">屏蔽码仅存于屏蔽列表，不干扰词库词条</small></span>
+         <span className="shield-picker-sub">独立屏蔽词输入码：<small className="shield-picker-note">屏蔽词输入码仅存于屏蔽列表，不干扰词库词条</small></span>
          {customCodes.length>0&&<div className="shield-custom-chips">{customCodes.map(code=><span key={code} className="shield-custom-chip"><code>{code}</code><button type="button" aria-label={'移除独立码 '+code} disabled={p.busy} onClick={()=>patchShield(spec.word,s=>{
           const next=(s.codes||[]).filter(c=>c!==code);
           return next.length?{word:s.word,codes:next}:{word:s.word};
          })}>×</button></span>)}</div>}
          <div className="shield-custom-row">
-          <input type="text" aria-label={'为 '+spec.word+' 添加独立屏蔽码'} placeholder="如 fumu，多个屏蔽码用逗号隔开，确认后回车添加" maxLength={200} autoCapitalize="none" spellCheck={false} disabled={p.busy} value={customCodeDraft[spec.word]||''} onChange={e=>{mark();setCustomCodeDraft(prev=>({...prev,[spec.word]:e.target.value}));}} onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)){e.preventDefault();addCustomShieldCodes(spec.word);}}}/>
+          <input type="text" aria-label={'为 '+spec.word+' 添加独立屏蔽词输入码'} placeholder="如 fumu，多个输入码用逗号隔开，确认后回车添加" maxLength={200} autoCapitalize="none" spellCheck={false} disabled={p.busy} value={customCodeDraft[spec.word]||''} onChange={e=>{mark();setCustomCodeDraft(prev=>({...prev,[spec.word]:e.target.value}));}} onKeyDown={e=>{if(e.key==='Enter'&&!(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)){e.preventDefault();addCustomShieldCodes(spec.word);}}}/>
           <button type="button" className="pw-check-dup shield-custom-add" disabled={p.busy||!(customCodeDraft[spec.word]||'').trim()} onClick={()=>addCustomShieldCodes(spec.word)}>添加</button>
          </div>
         </div>

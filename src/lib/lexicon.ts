@@ -16,7 +16,7 @@ export type RelationKind = Relation['kind'];
 export function relationKey(relation: Pick<Relation,'kind'|'label'|'phrases'>){return JSON.stringify([relation.kind,relation.label||'',[...relation.phrases].sort()]);}
 export function relationLabel(relation:Relation){return relation.kind==='custom'?relation.label!:relationKinds[relation.kind];}
 export const shieldWordSchema = z.string().trim().min(1).max(100).refine(s => !/[\u0000-\u001f\u007f]/.test(s), '屏蔽项不可包含换行或控制字符');
-export const shieldCodeSchema = z.string().trim().min(1).max(100).refine(s => !/[\u0000-\u001f\u007f]/.test(s), '屏蔽输入码不可包含换行或控制字符');
+export const shieldCodeSchema = z.string().trim().min(1).max(100).refine(s => !/[\u0000-\u001f\u007f]/.test(s), '屏蔽词输入码不可包含换行或控制字符');
 export const shieldItemSchema = z.union([
  shieldWordSchema,
  z.object({ word: shieldWordSchema, codes: z.array(shieldCodeSchema).min(1).max(50).optional() })

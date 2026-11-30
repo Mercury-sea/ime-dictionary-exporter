@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { unzipSync, strFromU8 } from 'fflate';
 import { backupDocument, initialDocument, parseBackup, type Entry } from '../src/lib/lexicon';
-import { parseShieldInput, sameCodePhrases, setWordShields, syncWordShields, wordShields } from '../src/lib/shields';
+import { buildShieldRows, parseShieldInput, sameCodePhrases, setWordShields, syncWordShields, wordShields } from '../src/lib/shields';
 import { savePhraseSheet } from '../src/lib/phrase-sheet';
 import { withEntries } from '../src/lib/relations';
 import { exportPackage, planExport } from '../src/lib/export';
@@ -26,13 +26,14 @@ assert.deepEqual(wordShields(withShield, '正选词'), ['待压低词A', '待压
 const cleared = setWordShields(withShield, '正选词', []);
 assert.equal('shields' in cleared, false);
 
-// Same-code sync updates peers and clears them together
+// Same-code sync updates peers and clears them together; buildShieldRows deduplicates by code
 const synced = syncWordShields(cleanProfile, '正选词', ['待压低词A', '待压低词B']);
 assert.deepEqual(wordShields(synced, '正选词'), ['待压低词A', '待压低词B']);
 assert.deepEqual(wordShields(synced, '普通词'), ['待压低词A', '待压低词B']);
 assert.deepEqual(wordShields(synced, '无屏蔽'), []);
-const syncedPlan = planExport(synced, 'sogou');
-assert.equal((syncedPlan.shieldListText.match(/\[ceshi\]/g) || []).length, 1, 'same-code shield list deduplicates by code');
+const syncedPlan = planExport(synced, 'microsoft');
+assert.equal((syncedPlan.shieldListText.match(/\[ceshi\]/g) || []).length, 1);
+assert.deepEqual(buildShieldRows(synced, syncedPlan.entries), [{ code: 'ceshi', words: ['待压低词A', '待压低词B'] }]);
 const unsynced = syncWordShields(synced, '正选词', []);
 assert.equal('shields' in unsynced, false);
 
@@ -48,30 +49,41 @@ const saved = savePhraseSheet(cleanProfile, '正选词', '正选词', [{ id: 's2
 assert.deepEqual(wordShields(saved, '正选词'), ['待压低词A']);
 assert.deepEqual(wordShields(saved, '普通词'), ['待压低词A']);
 
-// Desktop export promotes shielded entry to priority 1 & includes 屏蔽清单.txt
-const sogouPlan = planExport(withShield, 'sogou');
-assert.equal(sogouPlan.entries[0].phrase, '正选词');
-assert.equal(sogouPlan.entries[0].priority, 1);
-assert.equal(sogouPlan.promotions.length, 1);
-assert.equal(sogouPlan.promotions[0].fromPriority, 3);
-assert.equal(sogouPlan.promotions[0].toPriority, 1);
-assert.match(sogouPlan.shieldListText, /\[ceshi\]\s+待压低词A、待压低词B/);
-const sogouZip = unzipSync(exportPackage(withShield, 'sogou'));
+// Microsoft defaults to priority-9 demotion while preserving custom entry's original priority
+const msPlan = planExport(withShield, 'microsoft');
+assert.equal(msPlan.entries.find(e => e.phrase === '普通词')?.priority, 1);
+assert.equal(msPlan.entries.find(e => e.phrase === '正选词')?.priority, 3);
+assert.equal(msPlan.promotions.length, 0);
+assert.deepEqual(msPlan.demotions.map(d => [d.code, d.phrase, d.priority]), [['ceshi', '待压低词A', 9], ['ceshi', '待压低词B', 9]]);
+assert.equal(planExport(withShield, 'microsoft', null).demotions.length, 0);
+
+// Sogou & QQ default to off (null), and support explicit priority 7/8/9
+assert.equal(planExport(withShield, 'sogou').demotions.length, 0);
+assert.equal(planExport(withShield, 'qq').demotions.length, 0);
+const sogouDemoted = planExport(withShield, 'sogou', 8);
+assert.deepEqual(sogouDemoted.demotions.map(d => [d.code, d.phrase, d.priority]), [['ceshi', '待压低词A', 8], ['ceshi', '待压低词B', 8]]);
+const sogouZip = unzipSync(exportPackage(withShield, 'sogou', {}, 8));
 assert.ok(sogouZip['屏蔽清单.txt']);
 assert.match(strFromU8(sogouZip['屏蔽清单.txt']), /待压低词A、待压低词B/);
+assert.ok(strFromU8(sogouZip['搜狗自定义短语.txt']).includes('ceshi,8=待压低词A'));
+assert.equal(JSON.parse(strFromU8(sogouZip['词库备份.json'])).profiles[0].entries.length, withShield.entries.length);
 
-// Gboard export keeps PersonalDictionary.zip pure while still populating plan.promotions & shieldListText
+// Non-priority formats never emit demotions even if a number is passed
+for (const noPrio of ['gboard', 'apple', 'mobile', 'iflytek'] as const) {
+  assert.equal(planExport(withShield, noPrio, 9).demotions.length, 0, `${noPrio} must not emit demotions`);
+}
+
+// Gboard keeps PersonalDictionary.zip pure while still populating shieldListText
 const gboardPlan = planExport(withShield, 'gboard');
 assert.equal(gboardPlan.entries[0].phrase, '正选词');
-assert.equal(gboardPlan.promotions.length, 1);
 assert.ok(gboardPlan.shieldListText.length > 0);
 const gboardZip = unzipSync(exportPackage(withShield, 'gboard'));
 assert.deepEqual(Object.keys(gboardZip), ['dictionary.txt']);
 
-// Backup v6 roundtrip & backward compatibility
+// Backup v6 roundtrip
 const backed = backupDocument({ profiles: [withShield] });
 assert.equal(backed.version, 6);
 const parsed = parseBackup(backed);
 assert.deepEqual(parsed.profiles[0].shields, withShield.shields);
 
-console.log('PASS: shields normalization, same-code sync, rename/delete lifecycle, export auto-promotion, deduplicated shield list file, and v6 backup roundtrip.');
+console.log('PASS: shields normalization, same-code sync, per-IME default demote priority (ms=9, sogou/qq=off), custom 7/8/9 demotion, deduplicated rows, and v6 backup.');

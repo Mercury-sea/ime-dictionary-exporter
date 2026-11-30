@@ -124,3 +124,25 @@ export function buildShieldListText(profile: Profile, exportedEntries: Entry[]):
   }
   return lines.join('\r\n') + '\r\n';
 }
+
+export type ShieldRow = { code: string; words: string[] };
+
+export function buildShieldRows(profile: Profile, exportedEntries: Entry[]): ShieldRow[] {
+  if (!profile.shields || !Object.keys(profile.shields).length) return [];
+  const byCode = new Map<string, string[]>();
+  const order: string[] = [];
+  for (const e of exportedEntries) {
+    const list = profile.shields[e.phrase];
+    if (!list || !list.length) continue;
+    const key = e.code || '无输入码';
+    if (!byCode.has(key)) {
+      byCode.set(key, []);
+      order.push(key);
+    }
+    const bucket = byCode.get(key)!;
+    for (const item of list) {
+      if (!bucket.includes(item)) bucket.push(item);
+    }
+  }
+  return order.map((code) => ({ code, words: byCode.get(code)! }));
+}

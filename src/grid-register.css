@@ -1,7 +1,7 @@
 /* 图二的工作区：浅色书本顶栏、两行横向表单、固定边界的词表与页脚。 */
 .rg-app{--rg-width:1160px;--rg-outer:#f6f8f7;--g-paper:#fff;--g-ink:#263139;--g-dim:#525e66;--g-line:#c8ced0;--g-rule:#dce1e2;--g-sage:#edf3ef;--g-head:#e8ecee;--g-row:#edf5f0;--g-selbar:#f5faf6;--g-green:#22644e;--g-solid:#286a52;--g-off:#f0f1f1;--g-danger:#a73636;display:flex;flex-direction:column;background:var(--rg-outer);font-size:16px;line-height:1.45}
 .rg-app:not(.rg-reading){height:100vh;height:100dvh;min-height:0;overflow:hidden}
-:root[data-theme=dark] .rg-app{--rg-outer:#1c2220;--g-paper:#242b29;--g-ink:#e6ecea;--g-dim:#bbc6c2;--g-line:#54605d;--g-rule:#414b48;--g-sage:#2b3932;--g-head:#333e3b;--g-row:#2d4034;--g-selbar:#344a3c;--g-green:#9cd5b8;--g-solid:#326e53;--g-off:#3a403f;--g-danger:#f3aba7}
+:root[data-theme=dark] .rg-app{--rg-outer:#122b17;--g-paper:#1d3a23;--g-soft:#25462b;--g-title:#d8e4e5;--g-ink:#b9c9ca;--g-dim:#b6d2bd;--g-muted:#779c84;--g-line:#506853;--g-rule:#2a5533;--g-sage:#1d3a23;--g-head:#2a5033;--g-row:#335430;--g-selbar:#25462b;--g-green:#4fb079;--g-solid:#188150;--g-off:#17301c;--g-danger:#f3aba7}
 .rg-app .gi-top{flex:0 0 auto;display:block;padding:0;background:var(--g-sage);border-bottom:1px solid var(--g-rule);min-height:0}
 .rg-top-inner,.rg-app .gi-pad{width:min(var(--rg-width),calc(100% - 40px));margin-inline:auto;box-sizing:border-box}
 .rg-top-inner{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;padding:7px 17px}

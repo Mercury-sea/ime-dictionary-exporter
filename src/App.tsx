@@ -23,9 +23,10 @@ import { useDisplayMode } from '@/lib/display-mode';
 import {useExportPreferences} from '@/lib/export-preferences';
 import {exportTargets,exportCategoryNotes} from '@/lib/export-policy';
 import { RelationsDialog } from '@/components/RelationsDialog';
+import { RankDialog } from '@/components/RankDialog';
 import { relationIndex, restoreClearedRelations, withEntries } from '@/lib/relations';
 import { containsFemaleComponent } from '@/lib/female-component';
-import { buildShieldRows, hasShields } from '@/lib/shields';
+import { buildShieldRows, hasShields, normalizeShieldItems } from '@/lib/shields';
 import {GridFooter} from '@/components/GridFooter';
 import {GridCells} from '@/components/GridCells';
 import {GuidePage} from '@/components/GuidePage';
@@ -52,7 +53,7 @@ export default function Home() {
  const exportPreferences=useExportPreferences();
  const [shelf,setShelf]=useState(false),[incoming,setIncoming]=useState(false);
  const [lookupOpen,setLookupOpen]=useState(false),[inspected,setInspected]=useState<{book:string;code:string}|null>(null);
- const [markFocus,setMarkFocus]=useState<MarkFocus|null>(null),[compactMarks,setCompactMarks]=useState(false),[foldedMarks,setFoldedMarks]=useState(false);
+ const [markFocus,setMarkFocus]=useState<MarkFocus|null>(null),[compactMarks,setCompactMarks]=useState(false),[rankOpen,setRankOpen]=useState(false);
  const inspectTrigger=useRef<HTMLElement|null>(null),rightTools=useRef<HTMLDivElement>(null),padStickyRef=useRef<HTMLDivElement>(null);
  const [jump,setJump]=useState<{scope:string;word:string;origin:string;back:number;top:number}|null>(null);
  const lastKey=databaseName()+':last-library';
@@ -92,7 +93,7 @@ export default function Home() {
  const backupInput=useRef<HTMLInputElement>(null);const state=useRef({doc,revision,active,busy});state.current={doc,revision,active,busy};const lock=useRef(false);
  const profile=doc?.profiles.find(p=>p.id===active)||doc?.profiles[0];
  async function load(){setError('');try{const data=await repository.load();setDoc(data.document);setActive(current=>data.document.profiles.some(p=>p.id===current)?current:data.document.profiles[0].id);setRevision(data.revision);setUpdated(data.updatedAt);setStorageMode(repository.mode);setCleared(false);}catch(e){if(e instanceof DataClearedError)finishClear();else setError(err(e));}}
- function finishClear(){setBuiltinRestore(null);setBuiltinError('');setBuiltinUndo(null);try{localStorage.removeItem(lastKey);}catch{}setActive('full');setInspected(null);setLookupOpen(false);setMarkFocus(null);setCompactMarks(false);setJump(null);setIncoming(false);setShelf(false);setSheet(null);setTour(false);setRelationUndo({});setDoc(null);setCleared(true);setRelationPhrases(null);setSettingsOpen(false);setClearOpen(false);setHelp(false);setCell(null);setGuide(null);setManage(false);setCat('all');setExtra('all');setBulk('');setRestoring(null);setSelected([]);setQuery('');setKeyword('');setMarkFilter('all');setFilter('all');setFemaleOnly(false);setShieldOnly(false);setUpdated('');setDeletion(null);setDeletingProfile(null);setImportOpen(false);setExportOpen(false);setFormError('');setError('');}
+ function finishClear(){setBuiltinRestore(null);setBuiltinError('');setBuiltinUndo(null);try{localStorage.removeItem(lastKey);}catch{}setActive('full');setInspected(null);setLookupOpen(false);setMarkFocus(null);setCompactMarks(false);setJump(null);setIncoming(false);setShelf(false);setSheet(null);setTour(false);setRelationUndo({});setDoc(null);setCleared(true);setRelationPhrases(null);setRankOpen(false);setSettingsOpen(false);setClearOpen(false);setHelp(false);setCell(null);setGuide(null);setManage(false);setRankOpen(false);setCat('all');setExtra('all');setBulk('');setRestoring(null);setSelected([]);setQuery('');setKeyword('');setMarkFilter('all');setFilter('all');setFemaleOnly(false);setShieldOnly(false);setUpdated('');setDeletion(null);setDeletingProfile(null);setImportOpen(false);setExportOpen(false);setFormError('');setError('');}
  useEffect(()=>{void load();if(typeof BroadcastChannel==='undefined')return;const channel=new BroadcastChannel(databaseName());clearChannel.current=channel;channel.onmessage=event=>{if(event.data==='cleared')finishClear();};return()=>{channel.close();clearChannel.current=null;};},[]);
  async function clearData(){if(lock.current)return;lock.current=true;setBusy(true);try{await repository.clear(state.current.revision);finishClear();clearChannel.current?.postMessage('cleared');}catch(e){if(e instanceof DataClearedError)finishClear();else toast.error(err(e));}finally{lock.current=false;setBusy(false);}}
 
@@ -199,7 +200,7 @@ export default function Home() {
  useEffect(()=>{
   if(!located)return;const frame=requestAnimationFrame(()=>{const row=rowElement(located.word);row?.querySelector<HTMLElement>('.pw-word-hit')?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest',inline:'nearest'});});return()=>cancelAnimationFrame(frame);
  },[located]);
- useEffect(()=>{if(!markFocus||!layout.rails.lookup||foldedMarks)return;const frame=requestAnimationFrame(()=>{const rail=rightTools.current,header=rail?.querySelector<HTMLElement>('.rel-panel .rail-title');if(rail&&header&&header.getBoundingClientRect().bottom>rail.getBoundingClientRect().bottom-30)rail.scrollTop+=header.getBoundingClientRect().top-rail.getBoundingClientRect().top;});return()=>cancelAnimationFrame(frame);},[markFocus,layout.rails.lookup,foldedMarks]);
+ useEffect(()=>{if(!markFocus||!layout.rails.lookup)return;const frame=requestAnimationFrame(()=>{const rail=rightTools.current,header=rail?.querySelector<HTMLElement>('.rel-panel .rail-title');if(rail&&header&&header.getBoundingClientRect().bottom>rail.getBoundingClientRect().bottom-30)rail.scrollTop+=header.getBoundingClientRect().top-rail.getBoundingClientRect().top;});return()=>cancelAnimationFrame(frame);},[markFocus,layout.rails.lookup]);
  function jumpToWord(word:string){
   if(!profile||cell||lock.current||!wordMap.has(word))return;
   const result=revealWord(orderedRows,matches,word);if(result.index<0)return;
@@ -246,7 +247,24 @@ export default function Home() {
  function requestWordDeletion(words:string[],el:HTMLElement,batch=false){if(!profile||locked)return;const phrases=new Set(words),ids=profile.entries.filter(e=>phrases.has(e.phrase)).map(e=>e.id);if(ids.length){deletionTrigger.current=el;setDeletion({profileId:profile.id,phrases:[...phrases],ids,batch});}}
 
  async function confirmWordDeletion(){const current=state.current.doc,src=current?.profiles.find(p=>p.id===deletion?.profileId);if(!deletion||!current||!src)throw new Error('当前词库已不存在。');const ids=new Set(deletion.ids),changed=withEntries(src,src.entries.filter(e=>!ids.has(e.id)));await commit({...current,profiles:current.profiles.map(p=>p.id===src.id?changed:p)});setSelected(v=>v.filter(id=>!ids.has(id)));setDeletion(null);if(sheet?.original&&deletion.phrases.includes(sheet.original)&&deletion.code===undefined)setSheet(null);if(deletion.code!==undefined)closeCell(deletion.phrases[0]);toast.success(deletion.code!==undefined?'输入码已删除':'词条已删除');}
- async function create(name:string,inputScheme:InputScheme){const cur=state.current.doc;if(!cur)return;if(cur.profiles.length>=20)throw new Error('最多可保存 20 个词库。');if(cur.profiles.some(p=>p.name===name))throw new Error('已有同名词库，请换个名称。');const p:Profile={id:crypto.randomUUID(),name,description:inputSchemes[inputScheme].label+'词库',format:exportPreferences.defaults[inputScheme],inputScheme,entries:[]};await commit({...cur,profiles:[...cur.profiles,p]});switchProfile(p);setGuide(null);toast.success('已创建「'+name+'」');}
+ async function create(name:string,inputScheme:InputScheme,cloneSourceId?:string){
+ const cur=state.current.doc;if(!cur)return;
+ if(cur.profiles.length>=20)throw new Error('最多可保存 20 个词库。');
+ if(cur.profiles.some(p=>p.name===name))throw new Error('已有同名词库，请换个名称。');
+ let p:Profile;
+ if(cloneSourceId){
+  const src=cur.profiles.find(x=>x.id===cloneSourceId);
+  if(!src)throw new Error('未找到要克隆的源词库。');
+  if(cur.profiles.reduce((sum,x)=>sum+x.entries.length,0)+src.entries.length>10000)throw new Error('全部词库合计最多可保存 10,000 条输入记录，无法完成克隆。');
+  const clonedEntries=src.entries.map(e=>({...e,id:crypto.randomUUID(),...(e.msMetadata?{msMetadata:[...e.msMetadata]}:{}),...(e.gboardMetadata?{gboardMetadata:e.gboardMetadata.map(g=>({...g}))}:{})}));
+  const clonedRelations=src.relations?.map(r=>({...r,id:crypto.randomUUID(),phrases:[...r.phrases]}));
+  const clonedShields=src.shields?Object.fromEntries(Object.entries(src.shields).map(([k,v])=>[k,normalizeShieldItems(v)])):undefined;
+  p=withEntries({id:crypto.randomUUID(),name,description:`克隆自「${src.name}」`,format:src.format,inputScheme:src.inputScheme,entries:clonedEntries,...(src.disabledWords?{disabledWords:[...src.disabledWords]}:{}),...(clonedRelations?{relations:clonedRelations}:{}),...(clonedShields?{shields:clonedShields}:{})},clonedEntries);
+ }else{
+  p={id:crypto.randomUUID(),name,description:inputSchemes[inputScheme].label+'词库',format:exportPreferences.defaults[inputScheme],inputScheme,entries:[]};
+ }
+ await commit({...cur,profiles:[...cur.profiles,p]});switchProfile(p);setGuide(null);toast.success(cloneSourceId?'已克隆并打开「'+name+'」':'已创建「'+name+'」');
+}
  function backup(){if(doc)download(JSON.stringify(backupDocument(doc),null,2),'词库-完整备份.json','application/json');}
  async function importBackup(file:File){try{if(file.size>64*1024*1024)throw new Error('备份文件超过 64 MB，请检查是否选错文件。');const obj=JSON.parse(await file.text());const parsed=parseBackup(obj);setRestoring(parsed);}catch(e){toast.error(e instanceof Error&&e.name!=='ZodError'&&e.name!=='SyntaxError'?e.message:'备份格式无效，或关联词不完整。请选择本站导出的 JSON 备份文件。');}}
  async function importLines(){if(!profile)return;setFormError('');try{const lines=bulk.split(/\r?\n/).filter(l=>l.trim());if(!lines.length)throw new Error('请先粘贴词条。');const entries=lines.map((l,i)=>{const cols=l.includes('\t')?l.split('\t'):l.split(/[;；]/);if(cols.length<2||cols.length>3)throw new Error(`第 ${i+1} 行：输入码与词条之间请用分号（; / ；）或 Tab 分隔。`);const code=normalizeCode(profile.inputScheme&&profile.inputScheme!=='custom'?cols[0].trim():cols[0],profile.inputScheme),message=codeError(code,profile.inputScheme);if(message)throw new Error(`第 ${i+1} 行：${message}`);const phrase=cols[1].trim(),sameWord=profile.entries.filter(entry=>entry.phrase===phrase);return entrySchema.parse({id:crypto.randomUUID(),code,phrase,priority:cols[2]?.trim()?Number(cols[2].trim()):1,enabled:!sameWord.length||sameWord.some(entry=>entry.enabled)});});const existing=new Set(profile.entries.map(e=>JSON.stringify([e.code,e.phrase])));const added=entries.filter(e=>{const key=JSON.stringify([e.code,e.phrase]);if(existing.has(key))return false;existing.add(key);return true;});if(!added.length)throw new Error('所有词条已存在，无需重复导入。');await changeEntries([...added,...profile.entries]);setImportOpen(false);setBulk('');toast.success(`已添加 ${added.length} 条，跳过 ${entries.length-added.length} 条重复项`);}catch(e){setFormError(err(e));}}
@@ -260,12 +278,12 @@ export default function Home() {
   if(locked||lock.current||state.current.active!==book.id||current!==book)return;
   await changeEntries(current.entries.map(e=>Object.hasOwn(values,e.id)?{...e,priority:values[e.id]}:e));
  });};
- const lookupProps={profile,code:inspected?.book===profile.id?inspected.code:'',setCode:setLookupCode,locked,save:ranks};
+ const lookupProps={profile,code:inspected?.book===profile.id?inspected.code:'',setCode:setLookupCode,locked,save:ranks,openRank:()=>setRankOpen(true)};
  const openDirectory=()=>{if(canDirectory&&layout.prefs.hideDirectory){layout.foldDirectory(false);}else{setCat('all');setShelf(true);}};
  const openLookup=()=>{if(canLookup&&layout.prefs.hideLookup){layout.foldLookup(false);}else{setLookupOpen(true);}};
- const openMarkView=(focus:MarkFocus|null,el:HTMLElement)=>{if(locked)return;inspectTrigger.current=el;if(focus)setMarkFocus(focus);setFoldedMarks(false);if(lookup)return;if(canLookup&&layout.prefs.hideLookup)layout.foldLookup(false);else setCompactMarks(true);};
+ const openMarkView=(focus:MarkFocus|null,el:HTMLElement)=>{if(locked)return;inspectTrigger.current=el;if(focus)setMarkFocus(focus);if(lookup)return;if(canLookup&&layout.prefs.hideLookup)layout.foldLookup(false);else setCompactMarks(true);};
  const activeMark=markFocus&&wordMap.has(markFocus.word)?markFocus:null;
- const relationProps={wordIndex:wordRelations,wordMap,focus:activeMark,located:located?.word,busy:locked,choose:setMarkFocus,jump:jumpToWord,edit:(word:string,el:HTMLElement)=>{const back=compactMarks?(inspectTrigger.current||el):el;inspectTrigger.current=null;setCompactMarks(false);openRelations([word],back);}};
+ const relationProps={wordIndex:wordRelations,wordMap,focus:activeMark,located:located?.word,busy:locked,choose:setMarkFocus,jump:jumpToWord,edit:(word:string,el:HTMLElement)=>{const back=compactMarks?(inspectTrigger.current||el):el;inspectTrigger.current=null;setCompactMarks(false);openRelations([word],back);},manageAll:(el:HTMLElement)=>{inspectTrigger.current=null;setCompactMarks(false);openRelations([],el);}};
  const desktopFormats:Format[]=['microsoft','sogou','qq','apple'];
  const mobileFormats:Format[]=['gboard','mobile','iflytek'];
  const shortFormatNames:Record<Format,string>={microsoft:'微软拼音',sogou:'电脑搜狗',qq:'电脑 QQ',apple:'苹果文本替换',gboard:'Gboard',mobile:'手机搜狗',iflytek:'手机讯飞'};
@@ -298,7 +316,7 @@ export default function Home() {
  <header className="gi-top"><div className="rg-top-inner"><div className="gi-brand"><BookOpen size={30} strokeWidth={1.65} aria-hidden="true"/>词库编辑器</div><div className="gi-actions"><span className="gi-local" role="status" title="词库自动保存在当前浏览器"><Save size={17}/>{cell&&!blocked?'尚未保存':busy||quietSaveVisible?'保存中…':storageMode==='memory'?'临时会话':'本地保存'}</span>
  <Popover.Root open={help} onOpenChange={setHelp}><Popover.Trigger asChild><button className="gi-quiet" disabled={locked} ref={helpButton}><CircleHelp size={17}/>使用指北</button></Popover.Trigger><Popover.Portal><Popover.Content className="help-popover" align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={event=>{event.preventDefault();if(!tour&&!guide)helpButton.current?.focus({preventScroll:true});}}><div className="help-pop-head"><strong>使用指北</strong><span>常用操作速查</span></div><ul className="help-pop-list"><li><span className="help-pill">查词</span><p>在搜索框里输入词语或输入码，支持叠加筛选项。</p></li><li><span className="help-pill">编辑</span><p>双击词语或输入码就地修改；触屏点行末「编辑」。</p></li><li><span className="help-pill">屏蔽项</span><p>悬停或点击词条下方 ⊘ 胶囊查看模糊项，导出时自动前排占位。</p></li><li><span className="help-pill">关联</span><p>点标记查看同组词条，点击即可定位到对应行。</p></li><li><span className="help-pill">导出</span><p>点「导出这本词库」选择输入法并下载词库包。</p></li></ul><div className="help-pop-actions"><button type="button" className="pw-primary" onClick={()=>{setHelp(false);setTour(true);}}>重播分步引导</button><button type="button" className="flow-outline" onClick={()=>{setHelp(false);setGuide('read');}}>编码与优先级技巧</button></div></Popover.Content></Popover.Portal></Popover.Root><button className="gi-quiet pw-settings" ref={settingsButton} disabled={locked} onClick={()=>setSettingsOpen(true)}><Settings size={17}/>设置</button></div></div></header>
  {storageMode==='memory'&&<div className="storage-warning" role="alert">当前修改仅保留到本次会话结束，关闭前请在「设置 → 备份与恢复」下载完整备份。</div>}
- {guide&&<GuidePage hidden={tour} key={guide} create={guide==='new'} initial={guide==='new'?(cat==='all'?'pinyin':cat):category(profile)} target={exportPreferences.defaults[category(profile)]} back={()=>setGuide(null)} busy={blocked} save={create}/>}
+ {guide&&<GuidePage hidden={tour} key={guide} create={guide==='new'} initial={guide==='new'?(cat==='all'?'pinyin':cat):category(profile)} target={exportPreferences.defaults[category(profile)]} profiles={doc.profiles} activeId={profile.id} back={()=>setGuide(null)} busy={blocked} save={create}/>}
  {(guide!=='read'||tour)&&<div className="work-spread" data-left={directory} data-right={lookup}>
  {directory&&<BookDirectory profiles={doc.profiles} active={profile.id} locked={locked} choose={p=>{if(p.id!==profile.id)switchProfile(p);}} fold={()=>layout.foldDirectory(true)} filter={()=>{setCat('all');setShelf(true);}} manage={()=>setManage(true)}/>}
  <main className="gi-pad" aria-label="词条管理">
@@ -323,16 +341,16 @@ export default function Home() {
  <GridCells located={located?.word} markFocus={activeMark} inspectMark={openMarkView} compactMarks={!lookup} inspect={setLookupCode} layout={layout} remove={(w,el)=>requestWordDeletion([w],el)} key={profile.id} rows={rows} selected={picked} marks={wordRelations} paused={paused} busy={blocked} draft={cell} error={cellError} select={selectWords} open={edit} patch={v=>{setCell(d=>d?{...d,...v}:d);setCellError('');}} save={()=>void saveCell()} cancel={()=>{if(!lock.current)closeCell(cell?.original);}} shields={profile.shields} editShield={(w,el)=>startSheet(w,el,true)} status={(w,on)=>void safe(()=>changeStatus([w],on))} full={startSheet} relations={(w,el)=>openRelations([w],el)}/>
  {!rows.length&&cell?.kind!=='new'&&<div className="gi-empty">{all.length?<><p>没有符合条件的词条。</p><button className="gi-quiet" onClick={resetFilters}>清除筛选</button></>:<><p>这本词库还没有词条。</p><button className="flow-outline" disabled={locked} onClick={e=>startSheet(undefined,e.currentTarget)}>添加第一个词条</button></>}</div>}
  <GridFooter layout={layout} editing={!!cell} total={all.length} match={matches.length} size={pagination.size} failed={pagination.saveFailed} page={currentPage} pages={pageCount} locked={locked} onPage={n=>{setJump(null);setPage(n);resetScroll();}} onSize={n=>{setPage(Math.floor(currentPage*pagination.size/n));pagination.choose(n);}}/>
- </>:<div className="gi-empty"><p>还没有这个类别的词库。</p><button className="gi-quiet" disabled={doc.profiles.length>=20} onClick={()=>setGuide('new')}>在此类别新建词库</button></div>}</main>
- {lookup&&<div className="right-tools" ref={rightTools}>{!lookupOpen&&<CodeLookup {...lookupProps} fold={()=>layout.foldLookup(true)}/>}
- {!compactMarks&&<RelatedPanel {...relationProps} folded={foldedMarks} toggle={()=>setFoldedMarks(v=>!v)}/>}</div>}</div>}
+ </>:<div className="gi-empty"><p>还没有这个类型的词库。</p><button className="gi-quiet" disabled={doc.profiles.length>=20} onClick={()=>setGuide('new')}>在此类型新建词库</button></div>}</main>
+ {lookup&&<div className="right-tools" ref={rightTools}>{!lookupOpen&&<CodeLookup {...lookupProps}/>}
+ {!compactMarks&&<RelatedPanel {...relationProps}/>}</div>}</div>}
  {compactMarks&&<CompactRelations {...relationProps} close={()=>setCompactMarks(false)} returned={()=>{if(inspectTrigger.current?.isConnected)inspectTrigger.current.focus({preventScroll:true});}}/>}
  {lookupOpen&&<CompactLookup {...lookupProps} close={()=>setLookupOpen(false)}/>}
  {shelf&&<Shelf profiles={doc.profiles} active={profile.id} filter={cat} setFilter={setCat} close={()=>setShelf(false)} choose={p=>{if(p.id!==profile.id)switchProfile(p);setShelf(false);}}/>}
  {incoming&&<IncomingLexicon current={profile.name} names={doc.profiles.map(p=>p.name)} busy={blocked} canNew={doc.profiles.length<20} close={()=>setIncoming(false)} save={acceptExternal}/>}
  {manage&&<LibraryPanel key={profile.id} profiles={doc.profiles} p={profile} busy={blocked} close={()=>setManage(false)} select={p=>{if(p.id!==profile.id||!hasLib)switchProfile(p);}} move={(id,t,after)=>void safe(()=>moveProfile(id,t,after))} remove={setDeletingProfile} rename={renameProfile} restore={scope=>{setBuiltinError('');setBuiltinRestore({scope,revision:state.current.revision});}} canUndoRestore={!!builtinUndo&&builtinUndo.revision===revision} undoRestore={async()=>{if(builtinUndo)await undoBuiltins(builtinUndo);}}
- template={async scheme=>{const invalid=profile.entries.find(e=>codeError(e.code,scheme));if(invalid)throw new Error('「'+invalid.phrase+'」的输入码不符合此模板，请先修改或选择自定义。');await commit({...doc,profiles:doc.profiles.map(p=>p.id===profile.id?{...p,inputScheme:scheme}:p)});setCat(v=>v==='all'?'all':scheme);toast.success('输入模板已保存');}}
- guide={()=>{setManage(false);setGuide('read');}} rank={async rank=>{await changeEntries(profile.entries.map(e=>rank[e.id]!==undefined?{...e,priority:rank[e.id]}:e));}} marks={saveRelations} clear={clearRelations} undo={undoClearRelations} undoCount={relationUndo[profile.id]?.length||0} find={w=>{setManage(false);resetFilters();setKeyword(w);setQuery(w);}}/>}
+ template={async scheme=>{const invalid=profile.entries.find(e=>codeError(e.code,scheme));if(invalid)throw new Error('「'+invalid.phrase+'」的输入码不符合此编码类型，请先修改或选择自定义。');await commit({...doc,profiles:doc.profiles.map(p=>p.id===profile.id?{...p,inputScheme:scheme}:p)});setCat(v=>v==='all'?'all':scheme);toast.success('编码类型已保存');}}/>}
+ <Dialog open={rankOpen} onOpenChange={v=>{if(!blocked)setRankOpen(v);}}><DialogContent className="flow-dialog rank-modal"><DialogHeader><DialogTitle>管理同码词条</DialogTitle><DialogDescription>当前词库：{profile.name}</DialogDescription></DialogHeader><RankDialog p={profile} busy={blocked} save={async rank=>{await changeEntries(profile.entries.map(e=>rank[e.id]!==undefined?{...e,priority:rank[e.id]}:e));}}/></DialogContent></Dialog>
  {sheet&&<PhraseSheet key={sheet.profileId+'|'+(sheet.original===undefined?'new':'w:'+sheet.original)+'|'+(sheet.expandShield?'1':'0')} profile={profile} original={sheet.original} expandShield={sheet.expandShield} busy={blocked} close={()=>{setSheet(null);closeCell(sheet.original);}} save={saveSheet} remove={(w,el)=>requestWordDeletion([w],el)} openExisting={w=>startSheet(w)}/>}
  {relationPhrases&&<RelationsDialog profile={profile} initialPhrases={relationPhrases} busy={busy} onSave={saveRelations} onClear={clearRelations} onUndoClear={undoClearRelations} undoCount={relationUndo[profile.id]?.length||0} onClose={()=>setRelationPhrases(null)} onFind={phrase=>{relationTrigger.current=null;setRelationPhrases(null);jumpToWord(phrase);}} onReturnFocus={()=>{if(relationTrigger.current?.isConnected)relationTrigger.current.focus();}}/>}
 

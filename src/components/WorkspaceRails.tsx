@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {ArrowDown,ArrowUp,BookOpen,Filter,PanelLeftClose,PanelRightClose,Search,Settings2,X} from 'lucide-react';
+import {ArrowDown,ArrowUp,BookOpen,Filter,PanelLeftClose,Search,Settings,Settings2,X} from 'lucide-react';
 import {ordered,type Entry,type Profile} from '@/lib/lexicon';
 import {category} from '@/lib/grid-edit';
 import {pausedWords} from '@/lib/word-status';
@@ -13,10 +13,10 @@ export function BookDirectory({profiles,active,locked,choose,fold,filter,manage}
  return <aside className="work-rail directory-rail" aria-label="词库目录">
  <div className="rail-title"><h2><BookOpen size={16}/>词库目录</h2><button type="button" className="rail-icon" title="收起词库目录" aria-label="收起词库目录" onClick={fold}><PanelLeftClose size={15}/></button></div>
  <nav aria-label="选择词库" className="directory-list">{[false,true].map(b=>{const books=profiles.filter(p=>builtIns.has(p.id)===b);return books.length>0&&<section key={String(b)}><h3>{b?'内置词库':'我的词库'}</h3>{books.map(p=><button type="button" className="directory-book" key={p.id} aria-current={p.id===active?'true':undefined} disabled={locked} onClick={()=>choose(p)}><span>{p.name}</span><small title="词条数" aria-label={totals.get(p.id)+' 个词条'}>{totals.get(p.id)}</small></button>)}</section>;})}</nav>
- <div className="directory-tools"><button type="button" disabled={locked} onClick={filter}><Filter size={14}/>按类别查找</button><button type="button" disabled={locked} onClick={manage}><Settings2 size={14}/>词库管理</button></div></aside>;
+ <div className="directory-tools"><button type="button" disabled={locked} onClick={filter}><Filter size={14}/>按类型查找</button><button type="button" disabled={locked} onClick={manage}><Settings2 size={14}/>词库管理</button></div></aside>;
 }
 
-type LookupProps={profile:Profile;code:string;setCode:(v:string)=>void;locked:boolean;save:(p:Profile,ranks:Record<string,number>)=>void};
+type LookupProps={profile:Profile;code:string;setCode:(v:string)=>void;locked:boolean;save:(p:Profile,ranks:Record<string,number>)=>void;openRank?:()=>void};
 function LookupBody({profile,code,setCode,locked,save}:LookupProps){
  const groups=useMemo(()=>{const map=new Map<string,Entry[]>();for(const e of profile.entries){if(!e.code)continue;const group=map.get(e.code);if(group)group.push(e);else map.set(e.code,[e]);}return map;},[profile.entries]);
  const examples=useMemo(()=>[...groups].filter(([,items])=>items.length>1).sort(([a],[b])=>Number(b==='jiemei')-Number(a==='jiemei')).slice(0,3).map(([k])=>k),[groups]);
@@ -32,5 +32,5 @@ function LookupBody({profile,code,setCode,locked,save}:LookupProps){
  <p className="lookup-foot">{rows.length>99?'同码超过 99 项，请双击标签分别调整优先级。':rows.length>1?'用箭头调整顺序，同组会从 1 重新编号。':'数字越小，优先级越高。'}</p></>}
  <small className="lookup-scope">仅查询当前词库；输入法中的实际排名可能不同。</small></div>;
 }
-export function CodeLookup(p:LookupProps&{fold:()=>void}){return <aside className="work-rail lookup-rail" aria-label="同码查询"><div className="rail-title"><h2><Search size={16}/>同码查询</h2><button className="rail-icon" type="button" aria-label="收起右侧查询栏" title="收起右侧查询栏" onClick={p.fold}><PanelRightClose size={15}/></button></div><LookupBody {...p}/></aside>;}
-export function CompactLookup(p:LookupProps&{close:()=>void}){return <Dialog open onOpenChange={v=>{if(!v)p.close();}}><DialogContent className="flow-dialog lookup-dialog"><DialogHeader><DialogTitle>同码查询</DialogTitle><DialogDescription>当前词库：{p.profile.name}</DialogDescription></DialogHeader><LookupBody {...p}/></DialogContent></Dialog>;}
+export function CodeLookup(p:LookupProps){return <aside className="work-rail lookup-rail" aria-label="同码查询"><div className="rail-title"><h2><Search size={16}/>同码查询</h2>{p.openRank&&<span className="rail-gear-wrap"><button className="rail-icon rail-gear-btn" type="button" aria-label="管理同码词条" disabled={p.locked} onClick={p.openRank}><Settings size={15}/></button><span className="rail-tooltip" role="tooltip">管理同码词条</span></span>}</div><LookupBody {...p}/></aside>;}
+export function CompactLookup(p:LookupProps&{close:()=>void}){return <Dialog open onOpenChange={v=>{if(!v)p.close();}}><DialogContent className="flow-dialog lookup-dialog"><DialogHeader><DialogTitle>同码查询</DialogTitle><DialogDescription>当前词库：{p.profile.name}</DialogDescription></DialogHeader><LookupBody {...p}/>{p.openRank&&<div className="compact-rail-action"><button type="button" className="flow-outline" disabled={p.locked} onClick={()=>{p.close();p.openRank!();}}>管理同码词条</button></div>}</DialogContent></Dialog>;}

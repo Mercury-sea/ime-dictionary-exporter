@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { GripVertical, Trash2 } from 'lucide-react';
 import type { Profile } from '@/lib/lexicon';
+import { category } from '@/lib/grid-edit';
+import { inputSchemes } from '@/lib/input-schemes';
 import { InlineEdit } from '@/components/InlineEdit';
 
 type Drop = { id: string; after: boolean };
@@ -40,7 +42,6 @@ export function ProfileList({ profiles, active, disabled, onSelect, onMove, onDe
     current.moved = true;
     const horizontal = getComputedStyle(nav.current!).flexDirection === 'row';
     const bounds = nav.current!.getBoundingClientRect();
-    // Scroll only the scheme list when a pointer reaches its edge.
     if (horizontal) {
       if (event.clientX < bounds.left + 28) nav.current!.scrollLeft -= 18;
       if (event.clientX > bounds.right - 28) nav.current!.scrollLeft += 18;
@@ -69,8 +70,8 @@ export function ProfileList({ profiles, active, disabled, onSelect, onMove, onDe
     <nav ref={nav} className="profile-list" aria-label="词库方案">
       {profiles.map((profile, index) => <div key={profile.id} data-profile-id={profile.id}
         className={'profile-row' + (profile.id === active ? ' active' : '') + (preview?.id === profile.id ? ' dragging' : '') + (preview?.drop?.id === profile.id ? preview.drop.after ? ' drop-after' : ' drop-before' : '')}>
-        <button className="profile-drag" disabled={disabled || profiles.length < 2}
-          aria-label={`排序 ${profile.name}`} title="拖动排序；聚焦后可用方向键移动"
+        <button type="button" className="profile-drag" disabled={disabled || profiles.length < 2}
+          aria-label={`排序 ${profile.name}`} title="按住拖动排序；聚焦后可用方向键移动"
           onPointerDown={event => start(event, profile.id)} onPointerMove={move} onPointerUp={end}
           onPointerCancel={cancel} onLostPointerCapture={cancel}
           onKeyDown={event => {
@@ -79,15 +80,18 @@ export function ProfileList({ profiles, active, disabled, onSelect, onMove, onDe
             event.preventDefault();
             const target = profiles[index + direction];
             if (target) { onMove(profile.id, target.id, direction > 0); setAnnouncement(`${profile.name}：请求移至第 ${index + direction + 1} 位`); }
-          }}><GripVertical size={15}/></button>
+          }}><GripVertical size={14}/></button>
         <div className="profile-link" aria-current={profile.id === active ? 'true' : undefined} onClick={() => { if (!disabled) onSelect(profile); }}>
-          <InlineEdit value={profile.name} label={`词库名称 ${profile.name}`} disabled={disabled}
-            onSave={name => onRename(profile.id, name)} maxLength={40}>
-            <span>{profile.name}</span>
-          </InlineEdit>
-          <small>{new Set(profile.entries.map(e=>e.phrase)).size} 个词条 · {profile.entries.length} 个输入码</small>
+          <div className="profile-title-wrap">
+            <InlineEdit value={profile.name} label={`词库名称 ${profile.name}`} disabled={disabled}
+              onSave={name => onRename(profile.id, name)} maxLength={40}>
+              <span>{profile.name}</span>
+            </InlineEdit>
+            <i className="shelf-type-tag">{inputSchemes[category(profile)].label}</i>
+          </div>
+          <small>{new Set(profile.entries.map(e=>e.phrase)).size} 词</small>
         </div>
-        <button className="profile-delete" disabled={disabled || profiles.length < 2} aria-label={`删除词库 ${profile.name}`}
+        <button type="button" className="profile-delete" disabled={disabled || profiles.length < 2} aria-label={`删除词库 ${profile.name}`}
           title={profiles.length < 2 ? '至少保留一个词库方案' : `删除词库 ${profile.name}`}
           onClick={() => onDelete(profile.id)}><Trash2 size={14}/></button>
       </div>)}

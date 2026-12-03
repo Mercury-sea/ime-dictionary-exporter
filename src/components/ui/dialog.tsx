@@ -65,6 +65,27 @@ function DialogContent({
           className
         )}
         {...props}
+        onPointerDownOutside={(e) => {
+          if (document.querySelector(".pw-tour-root")) {
+            e.preventDefault()
+            return
+          }
+          props.onPointerDownOutside?.(e)
+        }}
+        onInteractOutside={(e) => {
+          if (document.querySelector(".pw-tour-root")) {
+            e.preventDefault()
+            return
+          }
+          props.onInteractOutside?.(e)
+        }}
+        onEscapeKeyDown={(e) => {
+          if (document.querySelector(".pw-tour-root")) {
+            e.preventDefault()
+            return
+          }
+          props.onEscapeKeyDown?.(e)
+        }}
       >
         {children}
         {showCloseButton && (

@@ -1,5 +1,5 @@
 import {AboutLexicon} from './HelpContent';
-import {useState,type Ref} from 'react';
+import {useEffect,useState,type Ref} from 'react';
 import { Database, Download, FileUp, Info, Monitor, Moon, Palette, SlidersHorizontal, Sun, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DisplayMode } from '@/lib/display-mode';
@@ -14,7 +14,7 @@ const choices = [
  { value: 'system', label: '跟随系统', Icon: Monitor },
 ] as const;
 
-type SettingsTab = 'export' | 'display' | 'data' | 'about';
+export type SettingsTab = 'export' | 'display' | 'data' | 'about';
 const tabs: readonly { id: SettingsTab; label: string; Icon: typeof SlidersHorizontal }[] = [
  { id: 'export', label: '导出偏好', Icon: SlidersHorizontal },
  { id: 'display', label: '显示外观', Icon: Palette },
@@ -22,12 +22,13 @@ const tabs: readonly { id: SettingsTab; label: string; Icon: typeof SlidersHoriz
  { id: 'about', label: '关于', Icon: Info },
 ];
 
-export function SettingsContent({displayMode,onDisplayMode,saveFailed,exportDefaults,onExportDefault,exportSaveFailed,currentScheme,onBackup,onRestore,profileCount,onClear,clearButtonRef,busy,storageMode}:{
+export function SettingsContent({displayMode,onDisplayMode,saveFailed,exportDefaults,onExportDefault,exportSaveFailed,currentScheme,onBackup,onRestore,profileCount,onClear,clearButtonRef,busy,storageMode,initialTab}:{
  displayMode:DisplayMode;onDisplayMode:(mode:DisplayMode)=>void;saveFailed:boolean;
  exportDefaults:ExportDefaults;onExportDefault:(scheme:InputScheme,format:Format)=>void;exportSaveFailed:boolean;currentScheme:InputScheme;
- onBackup:()=>void;onRestore:()=>void;profileCount:number;onClear:()=>void;clearButtonRef:Ref<HTMLButtonElement>;busy:boolean;storageMode:'local'|'memory';
+ onBackup:()=>void;onRestore:()=>void;profileCount:number;onClear:()=>void;clearButtonRef:Ref<HTMLButtonElement>;busy:boolean;storageMode:'local'|'memory';initialTab?:SettingsTab;
 }) {
- const [tab,setTab]=useState<SettingsTab>('export');
+ const [tab,setTab]=useState<SettingsTab>(initialTab||'export');
+ useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);
  const [scheme,setScheme]=useState(currentScheme);
  return <div className="settings-shell">
   <nav className="settings-nav" aria-label="设置分类">

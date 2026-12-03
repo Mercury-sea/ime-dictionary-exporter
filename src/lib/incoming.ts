@@ -118,14 +118,14 @@ export function readIncomingText(raw:string):Incoming {
  if(first.startsWith('# Gboard Dictionary version:')){const r=parseGboardText(lines.slice(lines.indexOf(first)).join('\n'));return {label:'Gboard 个人字典',target:'gboard',entries:r.entries,duplicates:r.duplicates};}
  if(!first)throw new Error('文件中没有词条。');
  const body=lines.map((line,i)=>({line,i})).filter(({line})=>line.trim()&&(line.includes('\t')||!/^(?:[;#]|\[.*\]$)/.test(line.trim())));
- const row=body[0]?.line||'',fmt=row.includes('\t')?'tsv':/^.+?,\d+=/.test(row)?'sogou':/^.+?=\d+,/.test(row)?'qq':null;
- if(!fmt)throw new Error('未认出词库格式。可选 JSON 备份、Gboard 个人字典、电脑搜狗 TXT、QQ 自定义短语 INI，或用 Tab 分隔输入码和词条。');
+ const row=body[0]?.line||'',fmt=row.includes('\t')?'tsv':/^.+?,\d+=/.test(row)?'sogou':/^.+?=\d+,/.test(row)?'qq':/[;\uFF1B]/.test(row)?'semi':null;
+ if(!fmt)throw new Error('未认出词库格式。可选 JSON 备份、Gboard 个人字典、电脑搜狗 TXT、QQ 自定义短语 INI，或用 Tab / 分号分隔输入码和词条。');
  const seen=new Set<string>(),entries:Entry[]=[];let duplicates=0;
  for(const {line,i} of body){
   let code='',phrase='',rank='1';
-  if(fmt==='tsv'){const cols=line.split('\t');if(i===body[0].i&&['输入码','快捷码','code','shortcut'].includes(cols[0].trim().toLowerCase())&&['词条','词语','短语','phrase','word'].includes((cols[1]||'').trim().toLowerCase()))continue;
-   if(cols.length<2||cols.length>3)throw new Error('第 '+(i+1)+' 行：用 Tab 分隔「输入码、词条、优先级」，优先级可省略。');
-   [code,phrase]=cols;rank=cols[2]?.trim()||'1';
+  if(fmt==='tsv'||fmt==='semi'){const cols=fmt==='tsv'?line.split('\t'):line.split(/[;\uFF1B]/);if(i===body[0].i&&['输入码','快捷码','code','shortcut'].includes(cols[0].trim().toLowerCase())&&['词条','词语','短语','phrase','word'].includes((cols[1]||'').trim().toLowerCase()))continue;
+   if(cols.length<2||cols.length>3)throw new Error('第 '+(i+1)+' 行：用 '+(fmt==='tsv'?'Tab':'分号')+' 分隔「输入码、词条、优先级」，优先级可省略。');
+   [code,phrase]=[cols[0].trim(),cols[1]];rank=cols[2]?.trim()||'1';
   }else{const result=(fmt==='sogou'?/^([^,=]+),(\d+)=(.+)$/:/^([^=]+)=(\d+),(.+)$/).exec(line);if(!result)throw new Error('第 '+(i+1)+' 行与文件开头的短语格式不一致。');[,code,rank,phrase]=result;}
   phrase=phrase.trim();if(!/^\d+$/.test(rank)||+rank<1||+rank>99)throw new Error('第 '+(i+1)+' 行：优先级需为 1–99 的整数。');
   const item=entrySchema.safeParse({id:crypto.randomUUID(),code,phrase,priority:Number(rank),enabled:true});
@@ -134,7 +134,7 @@ export function readIncomingText(raw:string):Incoming {
   if(entries.length>10000)throw new Error('本次文件超过 10,000 条输入记录，请拆分后导入。');
  }
  if(!entries.length)throw new Error('文件中没有可导入的词条。');
- return {entries,duplicates,label:fmt==='tsv'?'Tab 分隔文本':fmt==='qq'?'QQ 自定义短语':'搜狗自定义短语',target:fmt==='qq'?'qq':'sogou'};
+ return {entries,duplicates,label:fmt==='tsv'?'Tab 分隔文本':fmt==='semi'?'分号分隔文本':fmt==='qq'?'QQ 自定义短语':'搜狗自定义短语',target:fmt==='qq'?'qq':'sogou'};
 }
 export async function readIncoming(file:File):Promise<Incoming>{
  if(file.size>max)throw new Error('文件超过 8 MB，请拆分后导入。');

@@ -1,11 +1,12 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {FileUp} from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from './ui/dialog';
 import {Button} from './ui/button';
 import {profileToIncoming,readIncoming,readIncomingText,type Incoming} from '@/lib/incoming';
-type Props={current:string;names:string[];busy:boolean;canNew:boolean;close:()=>void;save:(data:Incoming,name:string,merge:boolean)=>Promise<void>};
+type Props={current:string;names:string[];busy:boolean;canNew:boolean;close:()=>void;save:(data:Incoming,name:string,merge:boolean)=>Promise<void>;initialMode?:'file'|'text'};
 export function IncomingLexicon(p:Props){
- const [mode,setMode]=useState<'file'|'text'>('file'),[text,setText]=useState(''),[data,setData]=useState<Incoming|null>(null),[selectedIdx,setSelectedIdx]=useState(0),[filename,setFilename]=useState(''),[name,setName]=useState(''),[merge,setMerge]=useState(false),[error,setError]=useState(''),[reading,setReading]=useState(false);const token=useRef(0);
+ const [mode,setMode]=useState<'file'|'text'>(p.initialMode||'file'),[text,setText]=useState(''),[data,setData]=useState<Incoming|null>(null),[selectedIdx,setSelectedIdx]=useState(0),[filename,setFilename]=useState(''),[name,setName]=useState(''),[merge,setMerge]=useState(false),[error,setError]=useState(''),[reading,setReading]=useState(false);const token=useRef(0);
+ useEffect(()=>{if(p.initialMode)setMode(p.initialMode);},[p.initialMode]);
  const pending=p.busy||reading;
  function uniqueName(title:string){
   const base=title.slice(0,36)||'导入的词库';
@@ -45,7 +46,7 @@ export function IncomingLexicon(p:Props){
  const extraMeta=[relationCount?`${relationCount} 组关联标记`:'',shieldCount?`${shieldCount} 项屏蔽词`:'',disabledCount?`${disabledCount} 条停用状态`:''].filter(Boolean);
  return <Dialog open onOpenChange={v=>{if(!v&&!p.busy)p.close();}}><DialogContent className="flow-dialog flow-import"><DialogHeader><DialogTitle>导入外部词库</DialogTitle><DialogDescription>先核对词条，再决定单独打开为新词库还是并入当前词库。</DialogDescription></DialogHeader>
  <div className="flow-tabs" aria-label="词库来源">{(['file','text'] as const).map(m=><button type="button" disabled={p.busy} aria-pressed={m===mode} key={m} onClick={()=>{if(m!==mode){reset();setMode(m);}}}>{m==='file'?'选择文件':'粘贴文本'}</button>)}</div>
- {mode==='file'?<div className="flow-file"><label><FileUp size={19}/><b>{filename||'选择词库文件'}</b><input type="file" aria-label="选择词库文件" accept=".json,.zip,.txt,.tsv,.ini" disabled={pending} onChange={e=>{const f=e.target.files?.[0];if(f)void file(f);e.target.value='';}}/></label><small>支持本工具导出的 JSON 备份、Gboard 个人字典 ZIP / TXT、电脑搜狗 TXT、QQ 短语 INI、Tab 分隔文本。</small></div>:<div className="flow-paste"><label>词库文本<textarea autoFocus value={text} onChange={e=>{setText(e.target.value);reset();}} placeholder={'输入码\t词条\t优先级（可不填），也可粘贴 JSON 备份内容'}/></label><button className="flow-outline" disabled={!text.trim()||pending} onClick={()=>{try{reset();prepare(readIncomingText(text),'导入的词库');}catch(e){setError((e as Error).message);}}}>预览词条</button></div>}
+ {mode==='file'?<div className="flow-file"><label><FileUp size={19}/><b>{filename||'选择词库文件'}</b><input type="file" aria-label="选择词库文件" accept=".json,.zip,.txt,.tsv,.ini" disabled={pending} onChange={e=>{const f=e.target.files?.[0];if(f)void file(f);e.target.value='';}}/></label><small>支持本工具导出的 JSON 备份、Gboard 个人字典 ZIP / TXT、电脑搜狗 TXT、QQ 短语 INI、Tab 或分号分隔文本。</small></div>:<div className="flow-paste"><label>词库文本<textarea autoFocus value={text} onChange={e=>{setText(e.target.value);reset();}} placeholder={'输入码;词条;优先级（支持 Tab 或中英文分号，优先级可不填），也可粘贴 JSON 备份'}/></label><button className="flow-outline" disabled={!text.trim()||pending} onClick={()=>{try{reset();prepare(readIncomingText(text),'导入的词库');}catch(e){setError((e as Error).message);}}}>预览词条</button></div>}
  {reading&&<p role="status">正在读取文件…</p>}{data&&<>
  {data.backupProfiles&&data.backupProfiles.length>1&&<label className="flow-field">选择备份中的词库（共 {data.backupProfiles.length} 本）<select aria-label="选择备份中的词库" value={selectedIdx} disabled={pending} onChange={e=>pickBackupProfile(Number(e.target.value))}>{data.backupProfiles.map((pr,i)=><option key={pr.id+'-'+i} value={i}>{pr.name}（{new Set(pr.entries.map(e=>e.phrase)).size} 个词条 · {pr.entries.length} 条编码）</option>)}</select></label>}
  <section className="flow-preview" aria-label="导入预览"><b>{data.label} · {new Set(data.entries.map(e=>e.phrase)).size} 个词条</b><small>{data.entries.length} 条输入记录{data.duplicates?' · 已合并 '+data.duplicates+' 条重复记录':''}</small>{extraMeta.length>0&&<small>含 {extraMeta.join(' · ')}（导入将一并保留）</small>}<ul>{data.entries.slice(0,3).map(e=><li key={e.id}><span>{e.phrase}</span><code>{e.code||'无输入码'}</code></li>)}</ul></section>

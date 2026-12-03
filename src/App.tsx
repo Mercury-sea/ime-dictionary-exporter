@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { DropdownMenu, Popover } from 'radix-ui';
 import {ArrowUp,BookOpen,Check,ChevronDown,LibraryBig,Link2,CornerUpLeft,MapPin,Search,Settings2,Upload,CircleHelp,Download,Flower2,Loader2,Plus,Save,ShieldCheck,Settings,X} from 'lucide-react';
@@ -13,12 +13,12 @@ import { backupDocument, parseBackup, relationKinds, type Relation, documentSche
 import { defaultDemotePriority, exportPackage, exportSteps, planExport } from '@/lib/export';
 import { repository, databaseName, DataClearedError } from '@/lib/storage';
 import {PhraseSheet} from '@/components/PhraseSheet';
-import {Walkthrough} from '@/components/Walkthrough';
+import {GUIDE_CHAPTERS,GUIDE_GROUPS,Walkthrough,type GuideGroup,type PlayMode,type TourFontSize,type TourScene} from '@/components/Walkthrough';
 import {LibraryPanel} from '@/components/LibraryPanel';
 import {RestoreBuiltins} from '@/components/RestoreBuiltins';
 import {restoreBuiltins} from '@/lib/builtin-restore';
 import {pausedWords,setWordStatus} from '@/lib/word-status';
-import { SettingsContent } from '@/components/SettingsContent';
+import { SettingsContent, type SettingsTab } from '@/components/SettingsContent';
 import { useDisplayMode } from '@/lib/display-mode';
 import {useExportPreferences} from '@/lib/export-preferences';
 import {exportTargets,exportCategoryNotes} from '@/lib/export-policy';
@@ -58,8 +58,16 @@ export default function Home() {
  const [jump,setJump]=useState<{scope:string;word:string;origin:string;back:number;top:number}|null>(null);
  const lastKey=databaseName()+':last-library';
  const [sheet,setSheet]=useState<{original?:string;revision:number;profileId:string;expandShield?:boolean}|null>(null);
- const [tour,setTour]=useState(false);
- function endTour(){setTour(false);try{localStorage.setItem(databaseName()+':tour-v1','done');}catch{}}
+ const [tourSession,setTourSession]=useState<{mode:PlayMode;chapterId?:string;group?:GuideGroup}|null>(null);
+ const [seenChapters,setSeenChapters]=useState<string[]>(()=>{try{const raw=localStorage.getItem(databaseName()+':tour-seen');return raw?JSON.parse(raw):[];}catch{return [];}});
+ const [tourFontSize,setTourFontSize]=useState<TourFontSize>(()=>{try{const v=localStorage.getItem(databaseName()+':tour-font');return v==='md'||v==='lg'||v==='xl'?v:'lg';}catch{return 'md';}});
+ const changeTourFont=useCallback((sz:TourFontSize)=>{setTourFontSize(sz);try{localStorage.setItem(databaseName()+':tour-font',sz);}catch{}},[]);
+ const [welcomeGuide,setWelcomeGuide]=useState(false);
+ const tourInitChecked=useRef(false);
+ const [settingsTab,setSettingsTab]=useState<SettingsTab>('export');
+ const [manageTab,setManageTab]=useState<'list'|'template'>('list');
+ const [incomingMode,setIncomingMode]=useState<'file'|'text'>('file');
+ const tour=Boolean(tourSession);
  const batchRef=useRef<HTMLButtonElement>(null);
  const pagination=usePageSize(),layout=useTableLayout(),helpButton=useRef<HTMLButtonElement>(null);
  const [guide,setGuide]=useState<'read'|'new'|null>(null),[cat,setCat]=useState<'all'|InputScheme>('all');
@@ -92,8 +100,68 @@ export default function Home() {
  const [cleared,setCleared]=useState(false),[clearOpen,setClearOpen]=useState(false),[clearConfirmed,setClearConfirmed]=useState(false);const clearChannel=useRef<BroadcastChannel|null>(null);
  const backupInput=useRef<HTMLInputElement>(null);const state=useRef({doc,revision,active,busy});state.current={doc,revision,active,busy};const lock=useRef(false);
  const profile=doc?.profiles.find(p=>p.id===active)||doc?.profiles[0];
+ const applyTourScene=useCallback((scene:TourScene)=>{
+  setGuide(scene==='guide-new'?'new':null);
+  setIncoming(scene==='import-file'||scene==='import-text');
+  if(scene==='import-file')setIncomingMode('file');
+  if(scene==='import-text')setIncomingMode('text');
+  setManage(scene==='manage-list'||scene==='manage-tpl');
+  if(scene==='manage-list')setManageTab('list');
+  if(scene==='manage-tpl')setManageTab('template');
+  setExportOpen(scene==='export');
+  setRankOpen(scene==='rank');
+  setRelationPhrases(scene==='relations'?[]:null);
+  const isSettings=scene==='settings-export'||scene==='settings-display'||scene==='settings-data'||scene==='settings-about';
+  setSettingsOpen(isSettings);
+  if(scene==='settings-export')setSettingsTab('export');
+  else if(scene==='settings-display')setSettingsTab('display');
+  else if(scene==='settings-data')setSettingsTab('data');
+  else if(scene==='settings-about')setSettingsTab('about');
+  if(scene==='sheet-new'){
+   const cur=state.current;
+   const prof=cur.doc?.profiles.find(x=>x.id===cur.active)||cur.doc?.profiles[0];
+   if(prof)setSheet({revision:cur.revision,profileId:prof.id,expandShield:false});
+  }else if(scene==='sheet-shield'){
+   const cur=state.current;
+   const prof=cur.doc?.profiles.find(x=>x.id===cur.active)||cur.doc?.profiles[0];
+   if(prof){
+    const firstWord=prof.entries[0]?.phrase;
+    setSheet({original:firstWord,revision:cur.revision,profileId:prof.id,expandShield:true});
+   }
+  }else{
+   setSheet(null);
+  }
+ },[]);
+ const markTourV2Seen=useCallback(()=>{
+  try{localStorage.setItem(databaseName()+':tour-v1','done');localStorage.setItem(databaseName()+':tour-v2','done');}catch{}
+ },[]);
+ const markChapterSeen=useCallback((id:string)=>{
+  setSeenChapters(prev=>{
+   if(prev.includes(id))return prev;
+   const next=[...prev,id];
+   try{localStorage.setItem(databaseName()+':tour-seen',JSON.stringify(next));}catch{}
+   return next;
+  });
+ },[]);
+ const endTour=useCallback(()=>{
+  setTourSession(null);
+  applyTourScene('main');
+  markTourV2Seen();
+ },[applyTourScene,markTourV2Seen]);
+ useEffect(()=>{
+  if(!doc||cleared||tourInitChecked.current)return;
+  tourInitChecked.current=true;
+  try{
+   const v2=localStorage.getItem(databaseName()+':tour-v2');
+   if(v2==='done')return;
+   const v1=localStorage.getItem(databaseName()+':tour-v1');
+   if(v1==='done'){setWelcomeGuide(true);}
+   else{setTourSession({mode:'onboarding'});}
+  }catch{}
+ },[doc,cleared]);
+ const returnTourFocus=useCallback(()=>{helpButton.current?.focus({preventScroll:true});},[]);
  async function load(){setError('');try{const data=await repository.load();setDoc(data.document);setActive(current=>data.document.profiles.some(p=>p.id===current)?current:data.document.profiles[0].id);setRevision(data.revision);setUpdated(data.updatedAt);setStorageMode(repository.mode);setCleared(false);}catch(e){if(e instanceof DataClearedError)finishClear();else setError(err(e));}}
- function finishClear(){setBuiltinRestore(null);setBuiltinError('');setBuiltinUndo(null);try{localStorage.removeItem(lastKey);}catch{}setActive('full');setInspected(null);setLookupOpen(false);setMarkFocus(null);setCompactMarks(false);setJump(null);setIncoming(false);setShelf(false);setSheet(null);setTour(false);setRelationUndo({});setDoc(null);setCleared(true);setRelationPhrases(null);setRankOpen(false);setSettingsOpen(false);setClearOpen(false);setHelp(false);setCell(null);setGuide(null);setManage(false);setRankOpen(false);setCat('all');setExtra('all');setBulk('');setRestoring(null);setSelected([]);setQuery('');setKeyword('');setMarkFilter('all');setFilter('all');setFemaleOnly(false);setShieldOnly(false);setUpdated('');setDeletion(null);setDeletingProfile(null);setImportOpen(false);setExportOpen(false);setFormError('');setError('');}
+ function finishClear(){setBuiltinRestore(null);setBuiltinError('');setBuiltinUndo(null);try{localStorage.removeItem(lastKey);}catch{}setActive('full');setInspected(null);setLookupOpen(false);setMarkFocus(null);setCompactMarks(false);setJump(null);setIncoming(false);setShelf(false);setSheet(null);setTourSession(null);setRelationUndo({});setDoc(null);setCleared(true);setRelationPhrases(null);setRankOpen(false);setSettingsOpen(false);setClearOpen(false);setHelp(false);setCell(null);setGuide(null);setManage(false);setRankOpen(false);setCat('all');setExtra('all');setBulk('');setRestoring(null);setSelected([]);setQuery('');setKeyword('');setMarkFilter('all');setFilter('all');setFemaleOnly(false);setShieldOnly(false);setUpdated('');setDeletion(null);setDeletingProfile(null);setImportOpen(false);setExportOpen(false);setFormError('');setError('');}
  useEffect(()=>{void load();if(typeof BroadcastChannel==='undefined')return;const channel=new BroadcastChannel(databaseName());clearChannel.current=channel;channel.onmessage=event=>{if(event.data==='cleared')finishClear();};return()=>{channel.close();clearChannel.current=null;};},[]);
  async function clearData(){if(lock.current)return;lock.current=true;setBusy(true);try{await repository.clear(state.current.revision);finishClear();clearChannel.current?.postMessage('cleared');}catch(e){if(e instanceof DataClearedError)finishClear();else toast.error(err(e));}finally{lock.current=false;setBusy(false);}}
 
@@ -273,17 +341,12 @@ export default function Home() {
  if(!profile)return null;
  const {directory,lookup,canDirectory,canLookup}=layout.rails;
  const setLookupCode=(code:string)=>setInspected({book:profile.id,code});
- const ranks=(book:Profile,values:Record<string,number>)=>{void safe(async()=>{
-  const current=state.current.doc?.profiles.find(x=>x.id===book.id);
-  if(locked||lock.current||state.current.active!==book.id||current!==book)return;
-  await changeEntries(current.entries.map(e=>Object.hasOwn(values,e.id)?{...e,priority:values[e.id]}:e));
- });};
- const lookupProps={profile,code:inspected?.book===profile.id?inspected.code:'',setCode:setLookupCode,locked,save:ranks,openRank:()=>setRankOpen(true)};
+ const lookupProps={profile,code:inspected?.book===profile.id?inspected.code:'',setCode:setLookupCode,locked,located:located?.word,jump:jumpToWord,openRank:()=>setRankOpen(true)};
  const openDirectory=()=>{if(canDirectory&&layout.prefs.hideDirectory){layout.foldDirectory(false);}else{setCat('all');setShelf(true);}};
  const openLookup=()=>{if(canLookup&&layout.prefs.hideLookup){layout.foldLookup(false);}else{setLookupOpen(true);}};
  const openMarkView=(focus:MarkFocus|null,el:HTMLElement)=>{if(locked)return;inspectTrigger.current=el;if(focus)setMarkFocus(focus);if(lookup)return;if(canLookup&&layout.prefs.hideLookup)layout.foldLookup(false);else setCompactMarks(true);};
  const activeMark=markFocus&&wordMap.has(markFocus.word)?markFocus:null;
- const relationProps={wordIndex:wordRelations,wordMap,focus:activeMark,located:located?.word,busy:locked,choose:setMarkFocus,jump:jumpToWord,edit:(word:string,el:HTMLElement)=>{const back=compactMarks?(inspectTrigger.current||el):el;inspectTrigger.current=null;setCompactMarks(false);openRelations([word],back);},manageAll:(el:HTMLElement)=>{inspectTrigger.current=null;setCompactMarks(false);openRelations([],el);}};
+ const relationProps={relations:profile.relations||[],wordIndex:wordRelations,wordMap,focus:activeMark,located:located?.word,busy:locked,choose:setMarkFocus,jump:jumpToWord,edit:(word:string,el:HTMLElement)=>{const back=compactMarks?(inspectTrigger.current||el):el;inspectTrigger.current=null;setCompactMarks(false);openRelations([word],back);},manageAll:(el:HTMLElement)=>{inspectTrigger.current=null;setCompactMarks(false);openRelations([],el);}};
  const desktopFormats:Format[]=['microsoft','sogou','qq','apple'];
  const mobileFormats:Format[]=['gboard','mobile','iflytek'];
  const shortFormatNames:Record<Format,string>={microsoft:'微软拼音',sogou:'电脑搜狗',qq:'电脑 QQ',apple:'苹果文本替换',gboard:'Gboard',mobile:'手机搜狗',iflytek:'手机讯飞'};
@@ -314,24 +377,24 @@ export default function Home() {
  return <div style={{'--rg-width':layout.actual+'px','--work-outer':(guide==='read'&&!tour?layout.actual:layout.rails.outer)+'px'} as CSSProperties} className={'gi-app rg-app flow-app'+(guide==='read'&&!tour?' rg-reading':'')} data-scrolled={scrolled||undefined} aria-busy={blocked} onClickCapture={e=>{if(quietLock.current){e.preventDefault();e.stopPropagation();}}}>
  <Toaster position="top-center" richColors theme={display.resolved}/>
  <header className="gi-top"><div className="rg-top-inner"><div className="gi-brand"><BookOpen size={30} strokeWidth={1.65} aria-hidden="true"/>词库编辑器</div><div className="gi-actions"><span className="gi-local" role="status" title="词库自动保存在当前浏览器"><Save size={17}/>{cell&&!blocked?'尚未保存':busy||quietSaveVisible?'保存中…':storageMode==='memory'?'临时会话':'本地保存'}</span>
- <Popover.Root open={help} onOpenChange={setHelp}><Popover.Trigger asChild><button className="gi-quiet" disabled={locked} ref={helpButton}><CircleHelp size={17}/>使用指北</button></Popover.Trigger><Popover.Portal><Popover.Content className="help-popover" align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={event=>{event.preventDefault();if(!tour&&!guide)helpButton.current?.focus({preventScroll:true});}}><div className="help-pop-head"><strong>使用指北</strong><span>常用操作速查</span></div><ul className="help-pop-list"><li><span className="help-pill">查词</span><p>在搜索框里输入词语或输入码，支持叠加筛选项。</p></li><li><span className="help-pill">编辑</span><p>双击词语或输入码就地修改；触屏点行末「编辑」。</p></li><li><span className="help-pill">屏蔽项</span><p>悬停或点击词条下方 ⊘ 胶囊查看模糊项，导出时自动前排占位。</p></li><li><span className="help-pill">关联</span><p>点标记查看同组词条，点击即可定位到对应行。</p></li><li><span className="help-pill">导出</span><p>点「导出这本词库」选择输入法并下载词库包。</p></li></ul><div className="help-pop-actions"><button type="button" className="pw-primary" onClick={()=>{setHelp(false);setTour(true);}}>重播分步引导</button><button type="button" className="flow-outline" onClick={()=>{setHelp(false);setGuide('read');}}>编码与优先级技巧</button></div></Popover.Content></Popover.Portal></Popover.Root><button className="gi-quiet pw-settings" ref={settingsButton} disabled={locked} onClick={()=>setSettingsOpen(true)}><Settings size={17}/>设置</button></div></div></header>
+ <Popover.Root open={help} onOpenChange={setHelp}><Popover.Trigger asChild><button className="gi-quiet" disabled={locked} ref={helpButton}><CircleHelp size={17}/>使用指北</button></Popover.Trigger><Popover.Portal><Popover.Content className="help-popover help-dir-popover" align="end" sideOffset={8} collisionPadding={12} onCloseAutoFocus={event=>{event.preventDefault();if(!tour&&!guide)helpButton.current?.focus({preventScroll:true});}}><div className="help-pop-head"><strong>使用指北</strong><span>已看 {seenChapters.length} / {GUIDE_CHAPTERS.length} 节</span></div><div className="help-dir-scroll">{GUIDE_GROUPS.map(group=>{const list=GUIDE_CHAPTERS.filter(c=>c.group===group);const doneCnt=list.filter(c=>seenChapters.includes(c.id)).length;return <section key={group} className="help-dir-group"><div className="help-dir-group-head"><h4>{group}<em>{doneCnt}/{list.length}</em></h4><button type="button" className="help-dir-play-group" onClick={()=>{setHelp(false);setTourSession({mode:'group',group});}}>连播本章</button></div><div className="help-dir-items">{list.map(ch=>{const seen=seenChapters.includes(ch.id);return <button key={ch.id} type="button" className={'help-dir-item'+(seen?' is-seen':'')} onClick={()=>{setHelp(false);setTourSession({mode:'single',chapterId:ch.id});}}><span>{ch.title}</span><small>{seen?'✓ 已看':`${ch.steps.length} 步`}</small></button>;})}</div></section>;})}</div><div className="help-pop-actions"><button type="button" className="pw-primary" onClick={()=>{setHelp(false);setTourSession({mode:'immersion'});}}>沉浸连播全部</button><button type="button" className="flow-outline" onClick={()=>{setHelp(false);setGuide('read');}}>编码与优先级技巧</button></div></Popover.Content></Popover.Portal></Popover.Root><button className="gi-quiet pw-settings" ref={settingsButton} disabled={locked} onClick={()=>setSettingsOpen(true)}><Settings size={17}/>设置</button></div></div></header>
  {storageMode==='memory'&&<div className="storage-warning" role="alert">当前修改仅保留到本次会话结束，关闭前请在「设置 → 备份与恢复」下载完整备份。</div>}
  {guide&&<GuidePage hidden={tour} key={guide} create={guide==='new'} initial={guide==='new'?(cat==='all'?'pinyin':cat):category(profile)} target={exportPreferences.defaults[category(profile)]} profiles={doc.profiles} activeId={profile.id} back={()=>setGuide(null)} busy={blocked} save={create}/>}
  {(guide!=='read'||tour)&&<div className="work-spread" data-left={directory} data-right={lookup}>
- {directory&&<BookDirectory profiles={doc.profiles} active={profile.id} locked={locked} choose={p=>{if(p.id!==profile.id)switchProfile(p);}} fold={()=>layout.foldDirectory(true)} filter={()=>{setCat('all');setShelf(true);}} manage={()=>setManage(true)}/>}
+ {directory&&<BookDirectory profiles={doc.profiles} active={profile.id} locked={locked} canCreate={doc.profiles.length<20} filter={cat} setFilter={setCat} choose={p=>{if(p.id!==profile.id)switchProfile(p);}} manage={()=>setManage(true)} onImport={()=>setIncoming(true)} onCreate={()=>{setGuide('new');}}/>}
  <main className="gi-pad" aria-label="词条管理">
  <section className="flow-current" aria-label="当前词库">
  <div className="flow-current-text"><div className="flow-eyebrow"><LibraryBig size={14}/><span>{builtIns.has(profile.id)?'内置词库':'我的词库'}</span></div>
  <div className="flow-title"><h1>{profile.name}</h1>{!directory&&<button className="flow-switch" disabled={locked} onClick={openDirectory}>切换词库<ChevronDown size={14}/></button>}</div>
  <p>{profile.description}</p></div><div className="flow-main-actions"><button className="flow-export" disabled={locked||!all.length} onClick={()=>{setTarget(exportPreferences.defaults[category(profile)]);setExportScope('all');setExportOpen(true);}}><Download size={17}/>导出这本词库</button>
- <div className="flow-alt"><button disabled={locked} onClick={()=>setIncoming(true)}><Upload size={14}/>导入词库</button><span aria-hidden="true"/><button disabled={locked||doc.profiles.length>=20} onClick={()=>{setCat('all');setGuide('new');}}><Plus size={15}/>新建词库</button></div></div></section>
+ {!directory&&<div className="flow-alt"><button disabled={locked} onClick={()=>setIncoming(true)}><Upload size={14}/>导入词库</button><span aria-hidden="true"/><button disabled={locked||doc.profiles.length>=20} onClick={()=>{setGuide('new');}}><Plus size={15}/>新建词库</button></div>}</div></section>
  <section className="flow-table-head" aria-label="词表工具"><div className="flow-count"><h2>词表</h2><span>{all.length} 个词条<i>·</i>{profile.entries.filter(e=>e.code).length} 个输入码</span></div>
  <div className="gi-toolbar"><div className="gi-actions"><button disabled={locked} onClick={e=>startSheet(undefined,e.currentTarget)}><Plus size={15}/>新增词条</button>
  <button disabled={locked} onClick={()=>{setImportOpen(true);setFormError('');}}>批量添加</button>{!directory&&<button className="pw-library-button" disabled={locked} onClick={()=>setManage(true)}><Settings2 size={14}/>词库管理</button>}{!lookup&&<button className="pw-library-button" disabled={locked} onClick={openLookup}><Search size={14}/>同码查询</button>}{!lookup&&<button type="button" className="pw-library-button" disabled={locked} onClick={e=>openMarkView(null,e.currentTarget)}><Link2 size={14}/>关联词条</button>}</div></div></section>
  <div className="flow-pad-sticky" ref={padStickyRef}>
  <section className="gi-filters flow-filters" aria-label="搜索与筛选"><form className="flow-search-row" role="search" onSubmit={e=>{e.preventDefault();setQuery(keyword);setPage(0);}}>
  <label className="rg-search-field"><span className="sr-only">搜索词条</span><span className="gi-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="搜索词语或输入码" placeholder="搜索词语或输入码" autoComplete="off" disabled={locked||!hasLib} value={keyword} onChange={e=>{setKeyword(e.target.value);if(!(e.nativeEvent as InputEvent).isComposing){setQuery(e.target.value);setPage(0);}}} onCompositionEnd={e=>{setQuery(e.currentTarget.value);setPage(0);}} onKeyDown={e=>{if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229))e.preventDefault();}}/>{keyword&&<button type="button" aria-label="清空搜索" onClick={()=>{setKeyword('');setQuery('');setPage(0);}}><X size={13}/></button>}</span></label> <div className="pw-filter-options" aria-label="筛选条件"><button type="button" disabled={locked||!hasLib} aria-pressed={extra==='shared'} aria-label="与其它词条同码" title="与其它词条同码" onClick={()=>{setExtra(extra==='shared'?'all':'shared');setPage(0);}}>同码词条</button><button type="button" disabled={locked||!hasLib} aria-pressed={femaleOnly} onClick={()=>{setFemaleOnly(!femaleOnly);setPage(0);}}>含女字部件</button><button type="button" disabled={locked||!hasLib} aria-pressed={shieldOnly} onClick={()=>{setShieldOnly(!shieldOnly);setPage(0);}}>含屏蔽项</button></div></form><div className="flow-filter-row"><label>词条状态<select aria-label="词条状态筛选" value={filter} disabled={locked||!hasLib} onChange={e=>{setFilter(e.target.value);setPage(0);}}><option value="all">全部</option><option value="on">启用</option><option value="off">停用</option></select></label> <label>关联标记<select aria-label="关联标记筛选" value={markFilter} disabled={locked||!hasLib} onChange={e=>{setMarkFilter(e.target.value);setPage(0);}}><option value="all">全部</option><option value="marked">已标记</option><option value="none">未标记</option>{Object.entries(relationKinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label> <label className="rg-sort">排序<select aria-label="排列顺序" value={sortOrder} disabled={locked||!hasLib} onChange={e=>{setSortOrder(e.target.value);setPage(0);}}><option value="original">原有顺序</option><option value="code">输入码 A → Z</option><option value="code-desc">输入码 Z → A</option></select></label>
- {(query||filter!=='all'||markFilter!=='all'||sortOrder!=='original')&&<button className="flow-reset" disabled={locked} onClick={()=>{resetFilters();setSortOrder('original');}}>重置</button>}</div></section>
+ {(()=>{const dirty=Boolean(query||extra!=='all'||femaleOnly||shieldOnly||filter!=='all'||markFilter!=='all'||sortOrder!=='original');return <button type="button" className={'flow-reset'+(dirty?' is-active':'')} disabled={locked||!hasLib||!dirty} title={dirty?'重置全部搜索、筛选与排序':'当前未启用筛选'} onClick={()=>{resetFilters();setSortOrder('original');}}>重置</button>;})()}</div></section>
  </div>
  {hasLib?<>{picked.size>0&&<div className="gi-selection"><span className="rg-picked" aria-hidden="true"><Check size={14}/></span><strong>已选 {picked.size} 个词条</strong>
  <DropdownMenu.Root><DropdownMenu.Trigger asChild><button ref={batchRef} disabled={locked}>批量操作<ChevronDown size={13}/></button></DropdownMenu.Trigger><DropdownMenu.Portal><DropdownMenu.Content className="app-menu" align="start" sideOffset={4}>
@@ -347,9 +410,9 @@ export default function Home() {
  {compactMarks&&<CompactRelations {...relationProps} close={()=>setCompactMarks(false)} returned={()=>{if(inspectTrigger.current?.isConnected)inspectTrigger.current.focus({preventScroll:true});}}/>}
  {lookupOpen&&<CompactLookup {...lookupProps} close={()=>setLookupOpen(false)}/>}
  {shelf&&<Shelf profiles={doc.profiles} active={profile.id} filter={cat} setFilter={setCat} close={()=>setShelf(false)} choose={p=>{if(p.id!==profile.id)switchProfile(p);setShelf(false);}}/>}
- {incoming&&<IncomingLexicon current={profile.name} names={doc.profiles.map(p=>p.name)} busy={blocked} canNew={doc.profiles.length<20} close={()=>setIncoming(false)} save={acceptExternal}/>}
- {manage&&<LibraryPanel key={profile.id} profiles={doc.profiles} p={profile} busy={blocked} close={()=>setManage(false)} select={p=>{if(p.id!==profile.id||!hasLib)switchProfile(p);}} move={(id,t,after)=>void safe(()=>moveProfile(id,t,after))} remove={setDeletingProfile} rename={renameProfile} restore={scope=>{setBuiltinError('');setBuiltinRestore({scope,revision:state.current.revision});}} canUndoRestore={!!builtinUndo&&builtinUndo.revision===revision} undoRestore={async()=>{if(builtinUndo)await undoBuiltins(builtinUndo);}}
- template={async scheme=>{const invalid=profile.entries.find(e=>codeError(e.code,scheme));if(invalid)throw new Error('「'+invalid.phrase+'」的输入码不符合此编码类型，请先修改或选择自定义。');await commit({...doc,profiles:doc.profiles.map(p=>p.id===profile.id?{...p,inputScheme:scheme}:p)});setCat(v=>v==='all'?'all':scheme);toast.success('编码类型已保存');}}/>}
+ {incoming&&<IncomingLexicon initialMode={incomingMode} current={profile.name} names={doc.profiles.map(p=>p.name)} busy={blocked} canNew={doc.profiles.length<20} close={()=>setIncoming(false)} save={acceptExternal}/>}
+ {manage&&<LibraryPanel key={profile.id} initialTab={manageTab} profiles={doc.profiles} p={profile} busy={blocked} close={()=>setManage(false)} select={p=>{if(p.id!==profile.id||!hasLib)switchProfile(p);}} move={(id,t,after)=>void safe(()=>moveProfile(id,t,after))} remove={setDeletingProfile} rename={renameProfile} saveDescription={async(id,description)=>{await commit({...doc,profiles:doc.profiles.map(p=>p.id===id?{...p,description:description.trim()}:p)});toast.success('词库简介已保存');}} restore={scope=>{setBuiltinError('');setBuiltinRestore({scope,revision:state.current.revision});}} canUndoRestore={!!builtinUndo&&builtinUndo.revision===revision} undoRestore={async()=>{if(builtinUndo)await undoBuiltins(builtinUndo);}}
+ template={async(profileId,scheme)=>{const targetProf=doc.profiles.find(x=>x.id===profileId);if(!targetProf)return;const invalid=targetProf.entries.find(e=>codeError(e.code,scheme));if(invalid)throw new Error('「'+invalid.phrase+'」的输入码不符合此编码类型，请先修改或选择自定义。');await commit({...doc,profiles:doc.profiles.map(p=>p.id===targetProf.id?{...p,inputScheme:scheme}:p)});if(targetProf.id===profile.id)setCat(v=>v==='all'?'all':scheme);toast.success(`「${targetProf.name}」的编码类型已保存`);}}/>}
  <Dialog open={rankOpen} onOpenChange={v=>{if(!blocked)setRankOpen(v);}}><DialogContent className="flow-dialog rank-modal"><DialogHeader><DialogTitle>管理同码词条</DialogTitle><DialogDescription>当前词库：{profile.name}</DialogDescription></DialogHeader><RankDialog p={profile} busy={blocked} save={async rank=>{await changeEntries(profile.entries.map(e=>rank[e.id]!==undefined?{...e,priority:rank[e.id]}:e));}}/></DialogContent></Dialog>
  {sheet&&<PhraseSheet key={sheet.profileId+'|'+(sheet.original===undefined?'new':'w:'+sheet.original)+'|'+(sheet.expandShield?'1':'0')} profile={profile} original={sheet.original} expandShield={sheet.expandShield} busy={blocked} close={()=>{setSheet(null);closeCell(sheet.original);}} save={saveSheet} remove={(w,el)=>requestWordDeletion([w],el)} openExisting={w=>startSheet(w)}/>}
  {relationPhrases&&<RelationsDialog profile={profile} initialPhrases={relationPhrases} busy={busy} onSave={saveRelations} onClear={clearRelations} onUndoClear={undoClearRelations} undoCount={relationUndo[profile.id]?.length||0} onClose={()=>setRelationPhrases(null)} onFind={phrase=>{relationTrigger.current=null;setRelationPhrases(null);jumpToWord(phrase);}} onReturnFocus={()=>{if(relationTrigger.current?.isConnected)relationTrigger.current.focus();}}/>}
@@ -362,8 +425,9 @@ export default function Home() {
  {builtinRestore&&<RestoreBuiltins scope={builtinRestore.scope} profiles={doc.profiles} busy={blocked} error={builtinError} close={()=>setBuiltinRestore(null)} confirm={()=>void confirmBuiltinRestore()} backup={backup}/>}
  <input type="file" accept=".json,application/json" ref={backupInput} hidden onChange={e=>{const file=e.target.files?.[0];if(file)void importBackup(file);e.target.value='';}}/>
  <AlertDialog open={!!restoring} onOpenChange={open=>{if(!open)setRestoring(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>用备份替换全部词库？</AlertDialogTitle><AlertDialogDescription>备份包含 {restoring?.profiles.length} 个词库、{restoring?.profiles.reduce((n,p)=>n+p.entries.length,0)} 条词条。恢复将替换当前全部词库，建议先下载当前备份。</AlertDialogDescription></AlertDialogHeader><button className="text-action" onClick={backup}>下载当前完整备份</button><AlertDialogFooter><AlertDialogCancel disabled={busy}>取消</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e=>{e.preventDefault();void safe(async()=>{if(restoring){await commit(restoring);switchProfile(restoring.profiles[0]);setRelationUndo({});setRestoring(null);setImportOpen(false);setSettingsOpen(false);toast.success('词库已恢复');}});}}>替换并恢复</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
- {tour&&<Walkthrough close={endTour} hasWords={!!all.length} hasRows={!!rows.length} onReturnFocus={()=>helpButton.current?.focus({preventScroll:true})}/>}
- <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}><DialogContent className="settings-dialog" onCloseAutoFocus={event=>{event.preventDefault();settingsButton.current?.focus();}}><DialogHeader><DialogTitle>设置</DialogTitle><DialogDescription>导出偏好、显示模式与词库数据管理。</DialogDescription></DialogHeader><SettingsContent displayMode={display.mode} onDisplayMode={display.choose} saveFailed={display.saveFailed} exportDefaults={exportPreferences.defaults} onExportDefault={exportPreferences.choose} exportSaveFailed={exportPreferences.saveFailed} currentScheme={category(profile)} onBackup={backup} onRestore={()=>backupInput.current?.click()} profileCount={doc.profiles.length} onClear={()=>{setClearConfirmed(false);setClearOpen(true);}} clearButtonRef={clearButton} busy={busy} storageMode={storageMode}/></DialogContent></Dialog>
+ {tourSession&&<Walkthrough mode={tourSession.mode} chapterId={tourSession.chapterId} group={tourSession.group} fontSize={tourFontSize} onFontSize={changeTourFont} onSelectSingleChapter={id=>setTourSession({mode:'single',chapterId:id})} onChapterComplete={markChapterSeen} onScene={applyTourScene} onOpenDirectory={()=>{endTour();setHelp(true);}} close={endTour} onReturnFocus={returnTourFocus}/>}
+ <Dialog open={welcomeGuide} onOpenChange={open=>{if(!open){setWelcomeGuide(false);markTourV2Seen();}}}><DialogContent className="flow-dialog welcome-guide-dlg"><DialogHeader><DialogTitle>1.8.0 新版「使用指北」已上线</DialogTitle><DialogDescription>重构为实时蒙版分步演示，支持全篇沉浸连播、按章连播与按节单播。</DialogDescription></DialogHeader><p className="welcome-guide-copy">点击「开始体验」将连播「一、界面介绍」与「二、使用说明·基础版」（结尾可选择继续看进阶版）；之后随时可在顶部「使用指北」按章节重播。</p><div className="pw-tour-font-row" role="group" aria-label="指北阅读字号"><span>指北字号</span><div className="pw-tour-font-pills">{([['md','小'],['lg','中'],['xl','大']] as [TourFontSize,string][]).map(([k,lbl])=><button key={k} type="button" className={tourFontSize===k?'is-active':undefined} aria-pressed={tourFontSize===k} onClick={()=>changeTourFont(k)}>{lbl}</button>)}</div></div><DialogFooter><Button variant="outline" onClick={()=>{setWelcomeGuide(false);markTourV2Seen();}}>先自己逛逛</Button><Button onClick={()=>{setWelcomeGuide(false);markTourV2Seen();setTourSession({mode:'immersion'});}}>开始体验</Button></DialogFooter></DialogContent></Dialog>
+ <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}><DialogContent className="settings-dialog" onCloseAutoFocus={event=>{event.preventDefault();settingsButton.current?.focus();}}><DialogHeader><DialogTitle>设置</DialogTitle><DialogDescription>导出偏好、显示模式与词库数据管理。</DialogDescription></DialogHeader><SettingsContent initialTab={settingsTab} displayMode={display.mode} onDisplayMode={display.choose} saveFailed={display.saveFailed} exportDefaults={exportPreferences.defaults} onExportDefault={exportPreferences.choose} exportSaveFailed={exportPreferences.saveFailed} currentScheme={category(profile)} onBackup={backup} onRestore={()=>backupInput.current?.click()} profileCount={doc.profiles.length} onClear={()=>{setClearConfirmed(false);setClearOpen(true);}} clearButtonRef={clearButton} busy={busy} storageMode={storageMode}/></DialogContent></Dialog>
  <AlertDialog open={clearOpen} onOpenChange={open=>{if(!open&&!busy){setClearOpen(false);setClearConfirmed(false);}}}><AlertDialogContent className="clear-confirm-dialog" onCloseAutoFocus={event=>{event.preventDefault();clearButton.current?.focus();}}><AlertDialogHeader><AlertDialogTitle>清除全部词库数据？</AlertDialogTitle><AlertDialogDescription>{storageMode==='memory'?'本次仅清除当前临时会话中的全部词库数据。':'此操作将清空当前浏览器中保存的全部词库，无法直接撤销。'}</AlertDialogDescription></AlertDialogHeader><div className="confirm-summary"><div className="confirm-summary-grid"><div><span>将清除词库</span><strong>{doc.profiles.length} 本</strong></div><div><span>将清除记录</span><strong>{doc.profiles.reduce((n,p)=>n+p.entries.length,0)} 条</strong></div></div><p>包含所有自定义修改、排序与关联标记；已下载的 JSON 备份及显示/导出偏好保留。</p><button type="button" className="text-action" onClick={backup} disabled={busy}><Download size={14}/>先下载完整 JSON 备份</button></div><label className="confirm-guard"><input type="checkbox" checked={clearConfirmed} disabled={busy} onChange={e=>setClearConfirmed(e.target.checked)}/><span>我已了解清除后无法直接撤销，且已做好备份</span></label><AlertDialogFooter><AlertDialogCancel disabled={busy} onClick={()=>setClearConfirmed(false)}>取消</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={busy||!clearConfirmed} onClick={event=>{event.preventDefault();setClearConfirmed(false);void clearData();}}>确认清除全部数据</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
  <button type="button" className="back-to-top" aria-label="回到页面顶部" title="回到顶部" onClick={()=>window.scrollTo({top:0,behavior:'smooth'})}><ArrowUp size={17} aria-hidden="true"/></button>
  </div>;
